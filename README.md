@@ -14,7 +14,7 @@
 
 > 请打开 https://github.com/gugu-py/DoubleCheck-/blob/feature/project-annotations/docs/agent-setup.md ，按里面的步骤自动为我安装并配置 DoubleCheck，安装完成后告诉我怎样把材料交给你。
 
-Agent 会自己识别 Windows、macOS 或 Linux 和 CPU 架构，下载对应程序、校验 SHA-256、配置 MCP，并确认工具可用。需要你指定项目文件夹或确认系统权限时，按 Agent 的提示操作即可。完整步骤只写在 [Agent README](docs/agent-setup.md) 里，供 Agent 阅读执行。
+Agent 会自己识别 Windows、macOS 或 Linux 和 CPU 架构，下载对应程序、校验 SHA-256、配置 MCP 与 Agent Skill，并确认工具可用。需要你指定项目文件夹或确认系统权限时，按 Agent 的提示操作即可。完整步骤只写在 [Agent README](docs/agent-setup.md) 里，供 Agent 阅读执行。
 
 ## 平常怎么用
 

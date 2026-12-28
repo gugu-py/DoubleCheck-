@@ -5,7 +5,7 @@ description: 为 Agent 宿主安装配置 DoubleCheck 的本机 MCP 阅读器，
 
 ## 安装与连接
 
-配置宿主 MCP 时读 [全平台安装说明](../../../docs/agent-setup.md) 与 [隐私说明](../../../docs/privacy.md)。只用与系统/架构匹配且通过 SHA-256 校验的二进制的绝对路径，参数 `-root` 指向用户指定的专用工作区；合并宿主配置后重启客户端。确认宿主只暴露 `read_annotations`、`write_annotations` 两个工具，不用脚本、HTTP 或手写 stdio 替代宿主 MCP。
+配置宿主 MCP 时读 [全平台安装说明](https://github.com/gugu-py/DoubleCheck-/blob/feature/project-annotations/docs/agent-setup.md) 与 [隐私说明](https://github.com/gugu-py/DoubleCheck-/blob/feature/project-annotations/docs/privacy.md)。只用与系统/架构匹配且通过 SHA-256 校验的二进制的绝对路径，参数 `-root` 指向用户指定的专用工作区；合并宿主配置后重启客户端。确认宿主只暴露 `read_annotations`、`write_annotations` 两个工具，不用脚本、HTTP 或手写 stdio 替代宿主 MCP。
 
 ## 发布与修订
 

@@ -1,0 +1,36 @@
+// Offsets count rendered UTF-16 text, never UI citation labels.
+function nodes(root) {
+  const w = document.createTreeWalker(root, NodeFilter.SHOW_TEXT),
+    out = [];
+  while (w.nextNode())
+    if (!w.currentNode.parentElement.closest("button")) out.push(w.currentNode);
+  return out;
+}
+export function measure(root, range) {
+  const before = range.cloneRange();
+  before.selectNodeContents(root);
+  before.setEnd(range.startContainer, range.startOffset);
+  const textOf = (r) => {
+    const f = r.cloneContents();
+    f.querySelectorAll("button").forEach((el) => el.remove());
+    return f.textContent;
+  };
+  const start = textOf(before).length,
+    text = textOf(range);
+  return { start, end: start + text.length, text };
+}
+export function locate(root, { start, end, text }) {
+  if (!root) return null;
+  const range = document.createRange();
+  let at = 0;
+  for (const node of nodes(root)) {
+    const next = at + node.length;
+    if (start >= at && start < next) range.setStart(node, start - at);
+    if (end > at && end <= next) {
+      range.setEnd(node, end - at);
+      return range;
+    }
+    at = next;
+  }
+  return null;
+}

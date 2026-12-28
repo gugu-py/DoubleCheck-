@@ -26,7 +26,7 @@ doublecheck -root /path/to/workspace -project
 无位置参数、不加 `-project` 时是 MCP stdio 服务。例如：
 
 ```json
-{"mcpServers":{"doublecheck":{"command":"/absolute/path/to/bin/v0.2.1/doublecheck-linux-amd64","args":["-root","/absolute/path/to/workspace"]}}}
+{"mcpServers":{"doublecheck":{"command":"/absolute/path/to/bin/v0.2.2/doublecheck-linux-amd64","args":["-root","/absolute/path/to/workspace"]}}}
 ```
 
 **v0.2 只有两个 MCP 工具。** 文件发现、解析、生成和修改由宿主原生工具完成。没有旧版工具别名、会话目录参数或自动存档迁移。更新配置后重启客户端，旧版存档不被改写。

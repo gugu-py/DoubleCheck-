@@ -105,9 +105,12 @@ func (w *workspace) fingerprint(file string) (string, error) {
 	defer f.Close()
 	return inspect(file, f, info.Size())
 }
-func (w *workspace) alias(d Document) string {
+func docKey(d Document) Document {
 	d.Status = ""
-	v, _ := w.aliases.Load(d)
+	return d
+}
+func (w *workspace) alias(d Document) string {
+	v, _ := w.aliases.Load(docKey(d))
 	file, _ := v.(string)
 	return file
 }
@@ -195,7 +198,7 @@ func (w *workspace) resolve(p *Project) {
 	seen := map[Document]bool{}
 	docs := p.Documents[:0]
 	for _, d := range p.Documents {
-		registered := d
+		registered := docKey(d)
 		if alias := w.alias(d); alias != "" && errors.Is(checked[d.File], fs.ErrNotExist) {
 			d.File = alias
 		}

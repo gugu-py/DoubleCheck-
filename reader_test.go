@@ -56,6 +56,14 @@ func TestPollingAfterRename(t *testing.T) {
 	if err != nil || raw.Revision != 1 || raw.Documents[0].File != "old.md" {
 		t.Fatal("read changed stored project")
 	}
+	after := get("data")
+	_, ids, err := w.write(Changes{Revision: after.Revision, Annotations: []Edit{{
+		Location: Location{File: "new.md", Role: "source", Hash: before.Documents[0].Hash, Anchor: Anchor{Kind: "text", Quote: "original"}},
+		Comment:  "renamed file still accepts human notes",
+	}}}, "human")
+	if err != nil || len(ids) != 1 || get("data").Annotations[0].File != "new.md" {
+		t.Fatal("human save after rename", err, ids)
+	}
 }
 
 func TestSingleFileAnnotations(t *testing.T) {

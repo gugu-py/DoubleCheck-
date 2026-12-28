@@ -47,7 +47,7 @@ shasum -a 256 doublecheck-darwin-arm64
 Get-FileHash -Algorithm SHA256 .\doublecheck-windows-amd64.exe
 ```
 
-哈希必须与 `SHA256SUMS` 中对应文件那一行完全一致（`SKILL.md` 对应 `.agents/skills/doublecheck/SKILL.md` 那一行）；不一致就停止，不执行文件。建议放在用户可写的专用目录，如 `~/.local/bin`、`~/bin` 或 `%USERPROFILE%\tools\doublecheck\`，一般不需要管理员权限。
+哈希必须与 `SHA256SUMS` 中对应文件那一行完全一致（`SKILL.md` 对应 `skills/doublecheck/SKILL.md` 那一行）；不一致就停止，不执行文件。建议放在用户可写的专用目录，如 `~/.local/bin`、`~/bin` 或 `%USERPROFILE%\tools\doublecheck\`，一般不需要管理员权限。
 
 ```sh
 chmod +x /path/to/doublecheck-linux-amd64
@@ -106,7 +106,7 @@ MCP 只提供 `read_annotations` 和 `write_annotations` 两个工具，不加�
 
 把已校验的 `SKILL.md` 安装到宿主的 Skill 机制中：
 
-- 先按宿主自身文档或已有 Skill 目录确认位置，使用宿主原生的 Skill 安装或注册方式；不要猜测或修改无关配置。通用布局是 `<宿主的 skills 目录>/doublecheck/SKILL.md`，例如项目内的 `.agents/skills/doublecheck/SKILL.md`。安装后按宿主方式刷新或重启。
+- 先按宿主自身文档或已有 Skill 目录确认位置，使用宿主原生的 Skill 安装或注册方式；不要猜测或修改无关配置。通用布局是 `<宿主的 skills 目录>/doublecheck/SKILL.md`，例如本仓库的 `skills/doublecheck/SKILL.md`。安装后按宿主方式刷新或重启。
 - 宿主没有 Skill 机制时，把 `SKILL.md` 保存到用户目录（例如与二进制同目录），并在宿主已有的用户或项目指令文件中加入简短指引，要求使用 DoubleCheck 前先读取该文件的绝对路径；不要覆盖或改动无关指令。
 - Skill 内的说明链接指向公开仓库，单独复制 `SKILL.md` 不会失效。
 
@@ -114,7 +114,7 @@ MCP 只提供 `read_annotations` 和 `write_annotations` 两个工具，不加�
 
 在宿主里确认工具列表只包含 `read_annotations` 和 `write_annotations`，并确认宿主能够发现 `doublecheck` Skill；若宿主没有 Skill 机制，确认上面的指令文件已生效。无法确认时如实告诉用户缺口，不要假定已加载。不要手写 stdio 客户端或直接请求本地 HTTP 来代替宿主 MCP 取证。然后用宿主的原生文件工具把资料放入工作区，调用 `read_annotations({})` 取得修订号与本机 URL，写入带 `reference` 的 AI 标注，由用户打开 URL 浏览。安装确认后直接告诉用户：以后只需把材料交给你并说“用 DoubleCheck 检查 / 打开”，不用自己输入命令。
 
-完整标注格式、坐标约定和修订流程见 [DoubleCheck Skill](../.agents/skills/doublecheck/SKILL.md)。数据会保存什么、会访问什么，见 [隐私与数据边界](privacy.md)。
+完整标注格式、坐标约定和修订流程见 [DoubleCheck Skill](../skills/doublecheck/SKILL.md)。数据会保存什么、会访问什么，见 [隐私与数据边界](privacy.md)。
 
 ## 常见问题
 

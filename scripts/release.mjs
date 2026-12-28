@@ -16,7 +16,7 @@ const docs = [
   'docs/implementation-plan.md',
   'docs/e2e.md',
   'docs/decisions.md',
-  '.agents/skills/doublecheck/SKILL.md',
+  'skills/doublecheck/SKILL.md',
 ];
 function entries(dir, prefix = '') {
   const result = [];

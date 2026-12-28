@@ -3,12 +3,13 @@
   import { basename, format, roles, warning } from './model.js';
   import Viewer from './Viewer.svelte';
 
-  let { role, docs, doc, choose, showImport, search, ...viewer } = $props();
+  let { role, docs, doc, preview, choose, showImport, search, ...viewer } = $props();
   let tabs;
   const title = $derived(roles[role]);
+  const shown = $derived(preview?.doc ?? doc);
   const icons = { image: Image, excel: FileSpreadsheet };
   $effect(() => {
-    if (doc) tabs.querySelector('[aria-current=true]')?.scrollIntoView({ block: 'nearest', inline: 'nearest' });
+    if (shown) tabs.querySelector('[aria-current=true]')?.scrollIntoView({ block: 'nearest', inline: 'nearest' });
   });
 </script>
 
@@ -18,7 +19,7 @@
     <div bind:this={tabs} class="strip row grow">
       {#each docs as item}
         {const Icon = $derived(icons[format(item.file)] || FileText)}
-        <button title={item.file} aria-current={item === doc} onclick={() => choose(item)}>
+        <button title={item.file} aria-current={item === shown} onclick={() => choose(item)}>
           <Icon /><span class="cut">{basename(item.file)}</span>
           {#if warning[item.status]}<TriangleAlert class="error" />{/if}
         </button>
@@ -29,7 +30,7 @@
     {/if}
     {#if docs.length > 1}
       <label title="全部{title}"><ChevronDown size={17} />
-        <select aria-label="全部{title}" value={docs.indexOf(doc)} onchange={e => choose(docs[e.currentTarget.value])}>
+        <select aria-label="全部{title}" value={docs.indexOf(shown)} onchange={e => choose(docs[e.currentTarget.value])}>
           {#each docs as item, i}<option value={i}>{item.file} {warning[item.status] ?? ''}</option>{/each}
         </select>
       </label>
@@ -44,20 +45,38 @@
         <FileText size={28} /><p>等待 Agent 添加交付物</p>
       {/if}
     </div>
-  {:else if warning[doc.status]}
-    <div class="empty">
-      <TriangleAlert size={25} /><p>{doc.file}<br />{warning[doc.status]}，原标注仍保留在旧版本。</p>
-      {#if role === 'source'}<button onclick={showImport}>重新导入原件</button>{/if}
-    </div>
   {:else}
-    {#key JSON.stringify([doc.file, doc.hash])}
-      <Viewer {doc} {...viewer} />
-    {/key}
+    <div class="viewerStack grow">
+      <div class={['viewerBase', { covered: !!preview }]} inert={!!preview}
+        aria-hidden={preview ? 'true' : undefined}>
+        {#if warning[doc.status]}
+          <div class="empty">
+            <TriangleAlert size={25} /><p>{doc.file}<br />{warning[doc.status]}，原标注仍保留在旧版本。</p>
+            {#if role === 'source'}<button onclick={showImport}>重新导入原件</button>{/if}
+          </div>
+        {:else}
+          {#key JSON.stringify([doc.file, doc.hash])}
+            <Viewer {doc} {...viewer} />
+          {/key}
+        {/if}
+      </div>
+      {#if preview}
+        <div class="viewerPeek">
+          {#key JSON.stringify([preview.doc.file, preview.doc.hash])}
+            <Viewer doc={preview.doc} {...viewer} jump={preview.jump} />
+          {/key}
+        </div>
+      {/if}
+    </div>
   {/if}
 </section>
 
 <style>
   section { display: flex; flex-direction: column; min-width: 0; min-height: 0; }
+  .viewerStack { position: relative; min-height: 0; }
+  .viewerBase, .viewerPeek { position: absolute; inset: 0; display: flex; flex-direction: column; }
+  .viewerBase.covered { pointer-events: none; }
+  .viewerPeek { z-index: 2; background: var(--paper); box-shadow: 0 0 0 1px var(--line); }
   .source { background: var(--paper); }
   .shelf .search { flex: none; color: var(--blue); padding: 7px; }
   .shelf { height: 42px; flex: none; padding: 0 10px 0 16px; background: var(--shelf); }

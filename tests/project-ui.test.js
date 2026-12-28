@@ -64,7 +64,7 @@ async function workspace(t, annotations = []) {
   };
   w.eval(script);
   await flush();
-  return { w, data, get, click, input, posts, first: get('.renderer').ctx, second: () => get('.source .renderer')?.ctx };
+  return { w, data, get, click, input, posts, first: get('.viewerBase .renderer').ctx, second: () => get('.source .viewerBase .renderer')?.ctx };
 }
 
 test('independent panes, quote-only anchors, linked jumps, modes, zoom and find', async t => {
@@ -126,18 +126,51 @@ test('reverse link across tabs, revision conflict preserves the draft, aliases s
   assert.equal(first.marks[0].id, 'saved');
 });
 
-test('hover previews both ends without changing tabs, scrolling or opening notes', async t => {
-  const { first, second, get } = await workspace(t, [{ ...note, reference: { ...right, anchor: quote } }]);
+test('hover peeks opposite endpoint, restores base tab, and click jumps without a toast', async t => {
+  const { w, first, second, get, click } = await workspace(t, [{ ...note, comment: '证据说明' }]);
+  const base = second();
   first.hover('a');
-  await flush();
-  assert.equal(first.active, 'a');
-  assert.equal(second().active, 'a');
-  assert.equal(second().jumped, undefined);
+  await flush(); await flush();
+  const peek = get('.source .viewerPeek .renderer')?.ctx;
+  assert.equal(peek.file, 'b.pdf');
+  assert.equal(peek.jumped.anchor.page, 1);
+  assert.equal(peek.active, 'a');
+  assert.equal(get('.source .strip [aria-current=true]').title, 'b.pdf');
+  assert.equal(second(), base);
+  assert.equal(base.signal.aborted, false);
   assert.equal(get('aside'), null);
   first.hover(null);
   await flush();
-  assert.equal(first.active, null);
-  assert.equal(second().active, null);
+  assert.equal(get('.viewerPeek'), null);
+  assert.equal(get('.source .strip [aria-current=true]').title, 'a.md');
+  assert.equal(second(), base);
+
+  first.select('a');
+  await flush();
+  assert.equal(second().file, 'b.pdf');
+  assert.equal(second().jumped.anchor.page, 1);
+  assert.equal(get('.notice'), null);
+  assert.equal(get('aside'), null);
+
+  second().hover('a');
+  await flush(); await flush();
+  const leftPeek = get('[aria-label="交付物"] .viewerPeek .renderer')?.ctx;
+  assert.equal(leftPeek.file, 'a.md');
+  assert.equal(leftPeek.jumped.anchor.quote, 'example');
+  assert.equal(get('.source .viewerPeek'), null);
+  second().hover(null);
+  await flush();
+  assert.equal(get('.viewerPeek'), null);
+
+  await click('header button:last-child');
+  const card = get('.note');
+  card.dispatchEvent(new w.PointerEvent('pointerenter'));
+  await flush(); await flush();
+  assert.ok(get('[aria-label="交付物"] .viewerPeek .renderer'));
+  assert.ok(get('.source .viewerPeek .renderer'));
+  card.dispatchEvent(new w.PointerEvent('pointerleave'));
+  await flush();
+  assert.equal(get('.viewerPeek'), null);
 });
 
 test('splitter drag resizes only the panes, double click resets; theme switches in place', async t => {
@@ -171,8 +204,9 @@ test('source search opens by button and shortcut and jumps without creating an a
   assert.equal(second().file, 'b.pdf');
   w.dispatchEvent(new w.KeyboardEvent('keydown', { ctrlKey: true, key: 'k' }));
   await flush();
-  await input('input[role=combobox]', 'phrase');
+  await input('input[role=combobox]', 'PHRASE');
   await flush();
+  assert.equal(get('#source-hit-0 mark').textContent.toLowerCase(), 'phrase');
   get('input[role=combobox]').dispatchEvent(new w.KeyboardEvent('keydown', { key: 'Enter', bubbles: true }));
   await flush();
   assert.equal(second().jumped.anchor.start, 5);

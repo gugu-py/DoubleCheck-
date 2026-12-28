@@ -57,6 +57,23 @@ function snippet(text, match) {
   return (start ? '…' : '') + text.slice(start, end) + (end < text.length ? '…' : '');
 }
 
+// Split text into plain and matched runs for live candidate highlighting.
+export function segments(text, input) {
+  const query = input.trim();
+  if (!text) return [];
+  if (!query) return [{ text, hit: false }];
+  const pattern = new RegExp(query.replace(/[.*+?^${}()|[\]\\]/g, '\\$&'), 'giu');
+  const result = [];
+  let last = 0;
+  for (const match of text.matchAll(pattern)) {
+    if (match.index > last) result.push({ text: text.slice(last, match.index), hit: false });
+    result.push({ text: match[0], hit: true });
+    last = match.index + match[0].length;
+  }
+  if (last < text.length) result.push({ text: text.slice(last), hit: false });
+  return result;
+}
+
 export function findSources(documents, notes, index, input) {
   const sources = documents.filter(doc => doc.role === 'source');
   const query = input.trim();

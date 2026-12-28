@@ -1,9 +1,19 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import { utils, write } from 'xlsx';
-import { findSources, indexSources } from '../web/project/source-search.js';
+import { findSources, indexSources, segments } from '../web/project/source-search.js';
 
 const doc = file => ({ file, role: 'source', hash: file, status: 'ok' });
+
+test('candidate highlighting is literal, case-insensitive and live-safe', () => {
+  assert.deepEqual(segments('Alpha beta ALPHA', 'alpha'), [
+    { text: 'Alpha', hit: true }, { text: ' beta ', hit: false }, { text: 'ALPHA', hit: true },
+  ]);
+  assert.deepEqual(segments('a.b [x]', '.b ['), [
+    { text: 'a', hit: false }, { text: '.b [', hit: true }, { text: 'x]', hit: false },
+  ]);
+  assert.deepEqual(segments('abc', ' '), [{ text: 'abc', hit: false }]);
+});
 
 test('source finder includes both reference directions, never standalone deliverables', () => {
   const source = doc('scan.jpg');

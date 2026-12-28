@@ -1,7 +1,7 @@
 <script>
   import { Search, X } from '@lucide/svelte';
   import { indexPDF } from '../renderers/pdf-index.js';
-  import { findSources, indexSources, limit } from './source-search.js';
+  import { findSources, indexSources, limit, segments } from './source-search.js';
 
   let { documents, notes, pick } = $props();
   let dialog, input, list;
@@ -69,9 +69,9 @@
     {#each hits as hit, i}
       <button role="option" id="source-hit-{i}" tabindex="-1" aria-selected={i === selected}
         onclick={() => choose(hit)} title={hit.target.doc.file}>
-        <span class="cut">{hit.label}</span>
-        {#if hit.target.note || hit.target.anchor}<small class="cut">{hit.target.doc.file}</small>{/if}
-        <small class="cut hint">{hit.hint}</small>
+        <span class="cut">{#each segments(hit.label, query) as part}{#if part.hit}<mark>{part.text}</mark>{:else}{part.text}{/if}{/each}</span>
+        {#if hit.target.note || hit.target.anchor}<small class="cut">{#each segments(hit.target.doc.file, query) as part}{#if part.hit}<mark>{part.text}</mark>{:else}{part.text}{/if}{/each}</small>{/if}
+        <small class="cut hint">{#each segments(hit.hint, query) as part}{#if part.hit}<mark>{part.text}</mark>{:else}{part.text}{/if}{/each}</small>
       </button>
     {:else}
       <div class="empty">{loading ? '正在搜索正文…' : searching ? '没有匹配项，试试更短的关键词' : '请先导入原件'}</div>
@@ -102,6 +102,7 @@
   .hint { grid-area: 1 / 2 / span 2; text-align: right; font-variant-numeric: tabular-nums; }
   [role=option]:hover, [role=option][aria-selected=true] { background: var(--hover); }
   [role=option][aria-selected=true] { color: var(--blue); box-shadow: inset 3px 0 var(--blue); }
+  [role=option] mark { color: var(--ink); background: var(--match); border-radius: 2px; }
   small, footer { font-size: 12px; }
   footer { padding: 9px 18px; border-top: 1px solid var(--line); background: var(--wash); }
 </style>

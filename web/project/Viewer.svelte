@@ -32,7 +32,7 @@
         if (modes.length) activate(modes[0]);
       },
       add(anchor) { if (!signal.aborted) add({ file, role, hash, anchor }); },
-      hover(id) { if (!signal.aborted) hover(id); },
+      hover(id) { if (!signal.aborted) hover(id, role); },
       select(id) {
         const note = notes.find(n => n.id === id);
         if (!signal.aborted && note) select(note);

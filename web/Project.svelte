@@ -24,8 +24,12 @@
     }, 120);
     return () => clearTimeout(timeout);
   });
-  let hovered = $state(null), finder = $state();
-  function hover(id) { hovered = id; }
+  let hovered = $state(null), hoverOrigin = $state(null), finder = $state();
+  function hover(id, origin = null) {
+    hovered = id;
+    hoverOrigin = id ? origin : null;
+  }
+  function clearHover() { hovered = hoverOrigin = null; }
   let data = $state.raw(null), current = $state.raw({}), jumps = $state.raw({});
   let panel = $state(false), active = $state(null), busy = $state(false);
   let draft = $state.raw(null), original = $state.raw(null);
@@ -38,6 +42,18 @@
   const unavailable = $derived(points.some(p => resolve(data.documents, p)?.status !== 'ok'));
   const preview = $derived(draft && { ...draft, id: conflict || !draft.id ? 'draft' : draft.id, author: 'human' });
   const notes = $derived(preview ? [...annotations.filter(n => n.id !== preview.id), preview] : annotations);
+  // Peek the opposite endpoint while hovering. Notes-list hover can peek both.
+  const peek = $derived.by(() => {
+    const note = data && hovered ? notes.find(n => n.id === hovered) : null;
+    if (!note) return {};
+    const result = {};
+    for (const point of [note, note.reference].filter(Boolean)) {
+      if (hoverOrigin && point.role === hoverOrigin || single && point.role === 'source') continue;
+      const doc = resolve(data.documents, point);
+      if (doc?.status === 'ok') result[point.role] = { doc, jump: { id: note.id, anchor: point.anchor } };
+    }
+    return result;
+  });
 
   function flash(message) {
     notice = message;
@@ -103,7 +119,7 @@
   }
 
   function choose(doc, id, anchor) {
-    hovered = null;
+    clearHover();
     current = { ...current, [doc.role]: doc };
     jumps = { ...jumps, [doc.role]: id ? { id, anchor } : null };
   }
@@ -125,11 +141,10 @@
   }
   function togglePanel() {
     panel = !panel;
-    hovered = null;
+    clearHover();
   }
   function select(note) {
     active = note.id;
-    if (!panel && note.comment) flash(note.comment);
     for (const point of [note, note.reference].filter(Boolean)) {
       const open = current[point.role];
       const doc = same(open, point) && open.status === 'ok' ? open : resolve(data.documents, point);
@@ -190,7 +205,7 @@
     <main class={['grow', { panel, single }]} style:--left={`${ratio}fr`} style:--right={`${100-ratio}fr`}>
       {#each single ? ['deliverable'] : Object.keys(roles) as role}
         {#if role === 'source'}<Splitter bind:ratio />{/if}
-        <Pane {role} docs={data.documents.filter(d => d.role === role)} doc={current[role]} {choose}
+        <Pane {role} docs={data.documents.filter(d => d.role === role)} doc={current[role]} preview={peek[role]} {choose}
           showImport={() => importer.show()} search={() => finder.show()} {notes} active={hovered ?? active}
           jump={jumps[role]} {add} {select} {hover} />
       {/each}

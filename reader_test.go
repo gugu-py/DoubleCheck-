@@ -4,6 +4,7 @@ import (
 	"bytes"
 	"encoding/json"
 	"net/http/httptest"
+	"os"
 	"testing"
 )
 
@@ -63,6 +64,65 @@ func TestPollingAfterRename(t *testing.T) {
 	}}}, "human")
 	if err != nil || len(ids) != 1 || get("data").Annotations[0].File != "new.md" {
 		t.Fatal("human save after rename", err, ids)
+	}
+}
+
+func TestHumanSavePersistsRenameAcrossRestart(t *testing.T) {
+	s := testServer(t)
+	w := s.workspace
+	put(t, w, "report.md", "report")
+	put(t, w, "old.md", "original")
+	put(t, w, "copy.md", "original")
+	point := func(file, role, quote string) Location {
+		hash, err := w.fingerprint(file)
+		if err != nil {
+			t.Fatal(err)
+		}
+		return Location{File: file, Role: role, Hash: hash, Anchor: Anchor{Kind: "text", Quote: quote}}
+	}
+	left := point("report.md", "deliverable", "report")
+	old := point("old.md", "source", "original")
+	copy := point("copy.md", "source", "original")
+	if _, _, err := w.write(Changes{Annotations: []Edit{{Location: left, Reference: &old}, {Location: copy}}}, "ai"); err != nil {
+		t.Fatal(err)
+	}
+	if _, _, err := w.write(Changes{Revision: 1, Annotations: []Edit{{Location: old}, {Location: left, Reference: &old}}}, "human"); err != nil {
+		t.Fatal(err)
+	}
+	if err := w.Rename("old.md", "new.md"); err != nil {
+		t.Fatal(err)
+	}
+	moved := point("new.md", "source", "original")
+	if _, _, err := w.write(Changes{Revision: 2, Annotations: []Edit{{Location: left, Reference: &moved}}}, "human"); err != nil {
+		t.Fatal(err)
+	}
+	put(t, w, "new.md", "revised bytes")
+	put(t, w, "copy.md", "different copy")
+	root, err := os.OpenRoot(w.Name())
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer root.Close()
+	s.workspace = &workspace{Root: root}
+	p, err := s.workspace.load()
+	if err != nil {
+		t.Fatal(err)
+	}
+	if len(p.Documents) != 3 || p.Documents[1].File != "new.md" || p.Documents[2].File != "copy.md" || p.Annotations[0].Reference.File != "new.md" {
+		t.Fatalf("wrong persisted paths: %+v", p)
+	}
+	result, err := s.read(Filter{File: "new.md", Author: "human"})
+	if err != nil || len(result.Annotations) != 3 {
+		t.Fatal("lost historical feedback", result, err)
+	}
+	stamp := s.stamp(p.Documents)
+	s.workspace.resolve(p)
+	if p.Documents[1].Status != "changed" || p.Documents[1].Hash != old.Hash {
+		t.Fatal("lost version", p.Documents)
+	}
+	put(t, w, "new.md", "original")
+	if stamp == s.stamp(p.Documents) {
+		t.Fatal("restoration not polled after restart")
 	}
 }
 

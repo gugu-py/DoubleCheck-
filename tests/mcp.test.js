@@ -1,12 +1,13 @@
-// Real stdio + HTTP integration with disposable Markdown, not human E2E.
+// Real stdio + HTTP integration with disposable documents, not human E2E.
 import assert from 'node:assert/strict';
 import { execFileSync, spawn } from 'node:child_process';
 import { once } from 'node:events';
-import { mkdtempSync, readFileSync, rmSync, writeFileSync } from 'node:fs';
+import { mkdirSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { createInterface } from 'node:readline';
 import test from 'node:test';
+import { utils, write as writeWorkbook } from 'xlsx';
 import { buildBinary, version } from '../scripts/binary.mjs';
 
 async function connect(t, exe, dir) {
@@ -57,12 +58,47 @@ async function connect(t, exe, dir) {
   };
 }
 
-test('two tools, independent writers, linked notes, author isolation and combined filters', async t => {
-  const dir = mkdtempSync(join(tmpdir(), 'doublecheck-test-'));
-  process.on('exit', () => rmSync(dir, { recursive: true, force: true }));
-  const [os, arch] = execFileSync('go', ['env', 'GOHOSTOS', 'GOHOSTARCH'], { encoding: 'utf8' }).trim().split(/\s+/);
-  const exe = join(dir, buildBinary(dir, os, arch));
+const root = mkdtempSync(join(tmpdir(), 'doublecheck-test-'));
+process.on('exit', () => rmSync(root, { recursive: true, force: true }));
+const [os, arch] = execFileSync('go', ['env', 'GOHOSTOS', 'GOHOSTARCH'], { encoding: 'utf8' }).trim().split(/\s+/);
+const exe = join(root, buildBinary(root, os, arch));
+
+test('the bundled Skill matches the release and its example works over MCP', async t => {
+  const skill = execFileSync(exe, ['-skill']);
+  assert.deepEqual(skill, readFileSync('skills/doublecheck/SKILL.md'));
+  const text = skill.toString('utf8');
+  const frontmatter = text.split(/^---\r?$/m)[1];
+  assert.match(frontmatter, /^name: doublecheck$/m);
+  assert.match(frontmatter, /^description: .+$/m);
+  assert.equal(frontmatter.match(/^metadata:\r?\n  version: "(.+)"$/m)?.[1], version);
   assert.equal(execFileSync(exe, ['-version'], { encoding: 'utf8' }).trim(), version);
+
+  const dir = mkdtempSync(join(root, 'skill-'));
+  writeFileSync(join(dir, '审核报告.md'), '# 本期合计 120 元');
+  mkdirSync(join(dir, '原件'));
+  const book = utils.book_new();
+  const sheet = utils.aoa_to_sheet([['', '项目', '数量', '金额'], ['', 'A', 1, 30], ['', 'B', 1, 40], ['', 'C', 1, 50]]);
+  utils.book_append_sheet(book, sheet, '明细');
+  writeFileSync(join(dir, '原件', '明细.xlsx'), writeWorkbook(book, { type: 'buffer', bookType: 'xlsx' }));
+  const call = await connect(t, exe, dir);
+  const example = JSON.parse(text.match(/```json\s*([\s\S]*?)```/)[1]);
+  const before = await call('read_annotations');
+  assert.equal(example.revision, before.revision);
+  const receipt = await call('write_annotations', example);
+  const after = await call('read_annotations', { author: 'ai', file: '原件/明细.xlsx' });
+  assert.equal(receipt.url, before.url);
+  assert.equal(after.revision, receipt.revision);
+  assert.equal(after.annotations.length, 1);
+  const [note] = after.annotations;
+  assert.deepEqual(receipt.ids, [note.id]);
+  assert.deepEqual(note.anchor, { kind: 'text', quote: '本期合计 120 元' });
+  assert.deepEqual(note.reference.anchor, { kind: 'cells', sheet: '明细', range: 'B2:D4' });
+  assert.match(note.hash, /^sha256:[0-9a-f]{64}$/);
+  assert.match(note.reference.hash, /^sha256:[0-9a-f]{64}$/);
+});
+
+test('two tools, independent writers, linked notes, author isolation and combined filters', async t => {
+  const dir = mkdtempSync(join(root, 'project-'));
   writeFileSync(join(dir, 'report.md'), '# Report');
   writeFileSync(join(dir, 'evidence.md'), 'Evidence');
   const a = await connect(t, exe, dir), b = await connect(t, exe, dir);

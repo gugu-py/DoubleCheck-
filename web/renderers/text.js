@@ -84,7 +84,7 @@ export async function mount(ctx) {
   const text = body.textContent, locate = indexText(body);
   const help = !window.CSS?.highlights || !window.Highlight ? '浏览器不支持文字高亮，请升级浏览器。'
     : body.classList.contains('dc-word') ? 'Word 文本预览，不显示嵌入对象。划选文字添加标注。'
-    : '划选文字添加标注，点击高亮查看批注。';
+    : '划选文字添加标注，点击高亮定位。批注见顶部「标注」。';
   ctx.hint(help);
   let marks = [], scale = 1, frame;
   let query = '', hits = [], current = 0, clearFind;

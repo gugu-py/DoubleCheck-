@@ -122,7 +122,7 @@ export async function mount(ctx) {
       anno.setDrawingEnabled(false);
       pan.setOptions({ cursor: 'grab' });
       pan.bind();
-      ctx.hint('拖动平移图片，点击标注查看批注。');
+      ctx.hint('拖动平移图片，点击标注定位。批注见顶部「标注」。');
     },
   });
 

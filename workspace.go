@@ -156,6 +156,59 @@ func (w *workspace) match(hash, name string) string {
 	return ""
 }
 
+func eachLocation(notes []Annotation, visit func(*Location)) {
+	for i := range notes {
+		visit(&notes[i].Location)
+		if ref := notes[i].Reference; ref != nil {
+			visit(ref)
+		}
+	}
+}
+
+// A successful human batch verified every submitted path, role, format and hash.
+// Persist those paths for missing names only. Never promote a cached polling
+// hint, rename a live copy, or scan the workspace while holding the write lock.
+func (w *workspace) persistRenames(p *Project, edits []Edit) {
+	type identity struct{ role, hash, format string }
+	verified := map[identity]string{}
+	for _, edit := range edits {
+		for _, loc := range []*Location{&edit.Location, edit.Reference} {
+			if loc != nil {
+				verified[identity{loc.Role, loc.Hash, mediaType(loc.File)}] = loc.File
+			}
+		}
+	}
+	moves := map[Document]string{}
+	for _, d := range p.Documents {
+		file := verified[identity{d.Role, d.Hash, mediaType(d.File)}]
+		if file != "" && file != d.File {
+			if _, err := w.Lstat(d.File); errors.Is(err, fs.ErrNotExist) {
+				moves[docKey(d)] = file
+			}
+		}
+	}
+	if len(moves) == 0 {
+		return
+	}
+	seen := map[Document]bool{}
+	docs := p.Documents[:0]
+	for _, d := range p.Documents {
+		if file := moves[docKey(d)]; file != "" {
+			d.File = file
+		}
+		if !seen[d] {
+			seen[d] = true
+			docs = append(docs, d)
+		}
+	}
+	p.Documents = docs
+	eachLocation(p.Annotations, func(loc *Location) {
+		if file := moves[Document{File: loc.File, Role: loc.Role, Hash: loc.Hash}]; file != "" {
+			loc.File = file
+		}
+	})
+}
+
 // A rename is discovered by content, never by filename alone. Resolve on a
 // snapshot so merely opening a project doesn't create a new revision.
 func (w *workspace) resolve(p *Project) {
@@ -224,16 +277,9 @@ func (w *workspace) resolve(p *Project) {
 		}
 	}
 	p.Documents = docs
-	resolve := func(l *Location) {
+	eachLocation(p.Annotations, func(l *Location) {
 		if file := current[l.Role+l.Hash]; file != "" && hashes[l.File] != l.Hash {
 			l.File = file
 		}
-	}
-	for i := range p.Annotations {
-		a := &p.Annotations[i]
-		resolve(&a.Location)
-		if a.Reference != nil {
-			resolve(a.Reference)
-		}
-	}
+	})
 }

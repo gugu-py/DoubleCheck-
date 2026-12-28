@@ -13,7 +13,7 @@
     query = error = picker.value = '';
     external = [];
     await tick();
-    dialog.showModal();
+    if (!dialog.open) dialog.showModal();
     filter.focus();
     loading = true;
     files = [];
@@ -35,13 +35,12 @@
     if (!dialog.open) dialog.showModal();
   }
   async function add(input) {
-    const pending = Array.isArray(input) ? [...input] : [input];
+    const batch = Array.isArray(input) ? input : [input];
     error = '';
     try {
-      while (pending.length) {
-        await submit(pending[0]);
-        pending.shift();
-        if (pending.length) external = pending;
+      for (const [index, file] of batch.entries()) {
+        await submit(file);
+        external = batch.slice(index + 1);
       }
       dialog.close();
     } catch (e) {
@@ -65,7 +64,7 @@
     {/if}
     <p class="note">内容与已有原件相同会复用，不覆盖同名文件。</p>
     <div class="row">
-      <button disabled={busy} onclick={() => { external = []; picker.value = error = ''; }}>返回</button>
+      <button disabled={busy} onclick={show}>返回</button>
       <button class="primary" disabled={busy} onclick={() => add(external)}>{busy ? '正在导入…' : '确认导入'}</button>
     </div>
   {:else}

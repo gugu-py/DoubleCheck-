@@ -1,10 +1,10 @@
-# DoubleCheck Agent README：自动安装与配置
+# DoubleCheck Agent README：安装和升级 MCP 与 Skill
 
 收到用户提供的本页链接时，直接完成安装和配置，不要让非技术用户复制命令。能由你执行的下载、校验、目录创建和配置合并由你完成；需要用户选择专用工作目录、确认系统权限或重启客户端时再询问。不要覆盖宿主已有的其他 MCP server，不读取无关私密目录。
 
 ## 1. 选择二进制
 
-GitHub Releases 提供六个无安装器的单文件程序、Agent Skill 文件 `SKILL.md` 及 `SHA256SUMS`；仓库和本地发布目录同时包含 README、`docs/` 与 Agent Skill：
+安装或升级都需要同一发布版本的两项交付物：一个对应平台的 MCP 程序和一份跨平台的 `doublecheck` Skill（`SKILL.md`）。两者都校验通过后再更新宿主；缺一项就报告安装未完成。以下是程序的六种选择：
 
 | 系统 | 架构 | 文件 |
 |---|---|---|
@@ -23,31 +23,31 @@ POSIX 上运行 `uname -s` 和 `uname -m`。Windows PowerShell 上运行：
 
 ## 2. 下载、校验并放到用户目录
 
-从最新 GitHub Release 下载对应程序、`SKILL.md` 与 `SHA256SUMS`。公开仓库无需口令或 token：
+先从 [最新稳定版](https://github.com/gugu-py/DoubleCheck-/releases/latest) 确认一次 `<tag>`（含前缀 `v`），固定该标签下载对应程序、`SKILL.md` 与 `SHA256SUMS` 到临时目录，避免升级时混用不同版本。公开仓库无需口令或 token：
 
 ```text
-https://github.com/gugu-py/DoubleCheck-/releases/latest/download/<文件名>
-https://github.com/gugu-py/DoubleCheck-/releases/latest/download/SKILL.md
-https://github.com/gugu-py/DoubleCheck-/releases/latest/download/SHA256SUMS
+https://github.com/gugu-py/DoubleCheck-/releases/download/<tag>/<文件名>
+https://github.com/gugu-py/DoubleCheck-/releases/download/<tag>/SKILL.md
+https://github.com/gugu-py/DoubleCheck-/releases/download/<tag>/SHA256SUMS
 ```
 
-Linux / macOS 可用 `curl -fL <URL> -o <目标文件>`。Windows PowerShell 可用 `Invoke-WebRequest <URL> -OutFile <目标文件>`；已安装 `gh` 时也可运行 `gh release download --repo gugu-py/DoubleCheck- --pattern "<文件名>" --pattern "SKILL.md" --pattern SHA256SUMS --dir "<目标目录>"`。
+Linux / macOS 可用 `curl -fL <URL> -o <目标文件>`。Windows PowerShell 可用 `Invoke-WebRequest <URL> -OutFile <目标文件>`；已安装 `gh` 时也可运行 `gh release download <tag> --repo gugu-py/DoubleCheck- --pattern "<文件名>" --pattern "SKILL.md" --pattern SHA256SUMS --dir "<目标目录>"`。
 
 核对所选文件在 `SHA256SUMS` 中的 SHA-256：
 
 ```sh
 # Linux
-sha256sum doublecheck-linux-amd64
+sha256sum doublecheck-linux-amd64 SKILL.md
 # macOS
-shasum -a 256 doublecheck-darwin-arm64
+shasum -a 256 doublecheck-darwin-arm64 SKILL.md
 ```
 
 ```powershell
 # Windows PowerShell
-Get-FileHash -Algorithm SHA256 .\doublecheck-windows-amd64.exe
+Get-FileHash -Algorithm SHA256 -Path .\doublecheck-windows-amd64.exe, .\SKILL.md
 ```
 
-哈希必须与 `SHA256SUMS` 中对应文件那一行完全一致（`SKILL.md` 对应 `skills/doublecheck/SKILL.md` 那一行）；不一致就停止，不执行文件。建议放在用户可写的专用目录，如 `~/.local/bin`、`~/bin` 或 `%USERPROFILE%\tools\doublecheck\`，一般不需要管理员权限。
+两项哈希必须分别与 `SHA256SUMS` 中对应文件名的记录一致。自 v0.2.5 起匹配根目录的 `SKILL.md`；旧版本可能只列 `skills/doublecheck/SKILL.md` 或 `.agents/skills/doublecheck/SKILL.md`。缺少记录或校验失败就停止，不执行文件、不加载 Skill。建议放在用户可写的专用目录，如 `~/.local/bin`、`~/bin` 或 `%USERPROFILE%\tools\doublecheck\`，一般不需要管理员权限。
 
 ```sh
 chmod +x /path/to/doublecheck-linux-amd64
@@ -55,7 +55,7 @@ chmod +x /path/to/doublecheck-linux-amd64
 
 macOS 若因从浏览器下载而阻止启动，且哈希已核对，在用户同意后对该文件执行 `xattr -d com.apple.quarantine /path/to/doublecheck-darwin-arm64`。Windows 若报告下载文件被阻止，在哈希核对后用 `Unblock-File .\doublecheck-windows-amd64.exe`；不要关闭系统安全防护。
 
-无法下载 Release 时再从源码构建：确认 Node 22.13+、Go 1.26.12+，在仓库根目录执行 `npm ci` 和 `npm run build`，产物在 `bin/v0.2.4/`。不要从未知来源或仅凭文件名推断安全性。
+无法下载 Release 时再从源码构建：确认 Node 22.13+、Go 1.26.12+，在仓库根目录执行 `npm ci` 和 `npm run build`，从同一 `bin/v<package.json 版本>/` 取程序、Skill 和校验清单。不要从未知来源或仅凭文件名推断安全性。
 
 ## 3. 准备专用工作区
 
@@ -66,7 +66,7 @@ mkdir -p /path/to/doublecheck-workspace
 /path/to/doublecheck-linux-amd64 -version
 ```
 
-应输出版本号（当前发布为 `0.2.4`）。`-root` 目录必须已经存在。不要把 `-no-open` 写进长期 MCP 配置；首次成功写入或显式 `-project` 时通常需要打开本机浏览器，若当时不需要启动浏览器，临时加 `-no-open` 并从工具结果取 URL。
+输出版本号应与标签去掉 `v` 后一致。自 v0.2.5 起，`SKILL.md` 的 `metadata.version` 也必须匹配。已校验的程序可通过 `-skill` 将同版 Skill 原样输出到标准输出；离线恢复时按字节保存，避免 shell 转码，再与清单核对。`-root` 目录必须已经存在。不要把 `-no-open` 写进长期 MCP 配置；首次成功写入或显式 `-project` 时通常需要打开本机浏览器，若当时不需要启动浏览器，临时加 `-no-open` 并从工具结果取 URL。
 
 ## 4. 配置宿主 MCP
 
@@ -102,7 +102,7 @@ JSON 字符串里的反斜杠要写成 `\\`，或统一使用 `/`。不要把可
 
 ## 5. 安装 Agent Skill
 
-MCP 只提供 `read_annotations` 和 `write_annotations` 两个工具，不加载 Skill。Skill 是宿主侧指令，说明标注角色、锚点坐标、修订冲突和人工反馈流程；只配置 MCP 而缺少 Skill，Agent 仍能调用工具，但容易猜错坐标或遗漏规范。
+MCP 只提供 `read_annotations` 和 `write_annotations` 两个工具。Skill 是独立的宿主侧指令，负责标注角色、锚点坐标、修订冲突和人工反馈流程。配置 MCP 或执行 `-skill` 不会自动注册 Skill。升级时核对宿主实际加载的位置，避免继续使用旧副本。
 
 把已校验的 `SKILL.md` 安装到宿主的 Skill 机制中：
 
@@ -112,7 +112,7 @@ MCP 只提供 `read_annotations` 和 `write_annotations` 两个工具，不加�
 
 ## 6. 验证与首次使用
 
-在宿主里确认工具列表只包含 `read_annotations` 和 `write_annotations`，并确认宿主能够发现 `doublecheck` Skill；若宿主没有 Skill 机制，确认上面的指令文件已生效。无法确认时如实告诉用户缺口，不要假定已加载。不要手写 stdio 客户端或直接请求本地 HTTP 来代替宿主 MCP 取证。然后用宿主的原生文件工具把资料放入工作区，调用 `read_annotations({})` 取得修订号与本机 URL，写入带 `reference` 的 AI 标注，由用户打开 URL 浏览。安装确认后直接告诉用户：以后只需把材料交给你并说“用 DoubleCheck 检查 / 打开”，不用自己输入命令。
+在宿主里确认 DoubleCheck 的工具列表只包含 `read_annotations` 和 `write_annotations`，并确认宿主能够发现本次安装的 `doublecheck` Skill；若宿主没有 Skill 机制，确认上面的指令文件已生效。无法确认时如实告诉用户缺口，不要假定已加载。不要手写 stdio 客户端或直接请求本地 HTTP 来代替宿主 MCP 取证。然后用宿主的原生文件工具把资料放入工作区，调用 `read_annotations({})` 取得修订号与本机 URL，写入带 `reference` 的 AI 标注，由用户打开 URL 浏览。安装确认后直接告诉用户：以后只需把材料交给你并说“用 DoubleCheck 检查 / 打开”，不用自己输入命令。
 
 完整标注格式、坐标约定和修订流程见 [DoubleCheck Skill](../skills/doublecheck/SKILL.md)。数据会保存什么、会访问什么，见 [隐私与数据边界](privacy.md)。
 

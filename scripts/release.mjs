@@ -7,6 +7,7 @@ import { buildBinary, version } from './binary.mjs';
 mkdirSync('bin', { recursive: true });
 const target = join('bin', `v${version}`);
 const stage = mkdtempSync(join('bin', '.build-'));
+const skill = 'skills/doublecheck/SKILL.md';
 const artifacts = [];
 const docs = [
   'README.md',
@@ -16,7 +17,6 @@ const docs = [
   'docs/implementation-plan.md',
   'docs/e2e.md',
   'docs/decisions.md',
-  'skills/doublecheck/SKILL.md',
 ];
 function entries(dir, prefix = '') {
   const result = [];
@@ -34,7 +34,11 @@ try {
       artifacts.push(name);
     }
   }
-  for (const file of docs) {
+  // Flat release asset next to the binaries; keep the installable directory
+  // for local installs and the relative links in the bundled documentation.
+  copyFileSync(skill, join(stage, 'SKILL.md'));
+  artifacts.push('SKILL.md');
+  for (const file of [skill, ...docs]) {
     const destination = join(stage, file);
     mkdirSync(dirname(destination), { recursive: true });
     copyFileSync(file, destination);
@@ -66,7 +70,7 @@ try {
   } else {
     renameSync(stage, target);
   }
-  console.log(`${target}: ${checksums.length} files + SHA256SUMS`);
+  console.log(`${target}: MCP binaries + SKILL.md + docs (${checksums.length} files) + SHA256SUMS`);
 } finally {
   rmSync(stage, { recursive: true, force: true });
 }

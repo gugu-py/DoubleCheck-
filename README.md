@@ -9,13 +9,15 @@
 
 日常使用都在支持 MCP 的 Agent 里完成：把材料交给 Agent，让它分析、生成交付物，再用 DoubleCheck 打开或标注即可。不需要自己打开终端或输入命令。
 
-[隐私与数据边界](docs/privacy.md) · [Agent README / 安装说明](docs/agent-setup.md)
+**DoubleCheck 包含两个配套交付物。** 本机 MCP 程序提供阅读器、标注存储和读写工具；[doublecheck Skill](skills/doublecheck/SKILL.md) 指导 Agent 核对事实、定位证据和处理人工反馈。安装和升级时请同时更新两者，使用同一发布版本。
+
+[安装与升级](docs/agent-setup.md) · [隐私与数据边界](docs/privacy.md)
 
 ## 复制这一句给 Agent，自动安装
 
 把下面这句话复制给 WorkBuddy、豆包工作或其他支持 MCP 的 Agent：
 
-> 请打开 https://github.com/gugu-py/DoubleCheck-/blob/feature/project-annotations/docs/agent-setup.md ，按里面的步骤自动为我安装并配置 DoubleCheck，安装完成后告诉我怎样把材料交给你。
+> 请打开 https://github.com/gugu-py/DoubleCheck-/blob/main/docs/agent-setup.md ，按里面的步骤自动为我安装并配置 DoubleCheck，安装完成后告诉我怎样把材料交给你。
 
 Agent 会自己识别 Windows、macOS 或 Linux 和 CPU 架构，下载对应程序、校验 SHA-256、配置 MCP 与 Agent Skill，并确认工具可用。需要你指定项目文件夹或确认系统权限时，按 Agent 的提示操作即可。完整步骤只写在 [Agent README](docs/agent-setup.md) 里，供 Agent 阅读执行。
 
@@ -33,4 +35,6 @@ Agent 会自己识别 Windows、macOS 或 Linux 和 CPU 架构，下载对应程
 
 ## 维护与开发
 
-面向维护者的源码构建、跨平台发布、测试和协议说明见 [Agent README](docs/agent-setup.md)。当前发布版本为 `v0.2.4`。
+源码构建运行 `npm ci`、`npm run build`。版本取自 `package.json`，产物位于 `bin/v<版本>/`。发布时将六个平台的程序、根目录的 `SKILL.md` 和 `SHA256SUMS` 一起上传至同一 [GitHub Release](https://github.com/gugu-py/DoubleCheck-/releases/latest)。自 v0.2.5 起，`doublecheck -skill` 也能输出与程序配套的完整 Skill，不启动服务。
+
+[实现与边界](docs/implementation-plan.md) · [测试与真人验收](docs/e2e.md)

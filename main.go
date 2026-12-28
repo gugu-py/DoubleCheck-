@@ -23,6 +23,9 @@ import (
 //go:embed dist/workspace.html dist/licenses.md
 var ui embed.FS
 
+//go:embed skills/doublecheck/SKILL.md
+var skill []byte
+
 var version = "dev"
 
 type server struct {
@@ -62,8 +65,15 @@ func main() {
 	root := flag.String("root", "", "authorized project directory (required for MCP and -project)")
 	project := flag.Bool("project", false, "open the project in a browser without MCP")
 	showVersion := flag.Bool("version", false, "print version and exit")
+	showSkill := flag.Bool("skill", false, "print the matching doublecheck SKILL.md and exit")
 	licenses := flag.Bool("licenses", false, "print bundled browser dependency licenses")
 	flag.Parse()
+	if *showSkill {
+		if _, err := os.Stdout.Write(skill); err != nil {
+			log.Fatal(err)
+		}
+		return
+	}
 	if *licenses {
 		text, err := ui.ReadFile("dist/licenses.md")
 		if err != nil {

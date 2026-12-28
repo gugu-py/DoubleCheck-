@@ -169,6 +169,9 @@ func (w *workspace) write(change Changes, author string) (*Project, []string, er
 	p, err := w.update(change.Revision, func(p *Project) error {
 		var err error
 		ids, err = p.apply(w.fingerprint, change, author)
+		if err == nil && author == "human" {
+			w.persistRenames(p, change.Annotations)
+		}
 		return err
 	}, nil)
 	return p, ids, err

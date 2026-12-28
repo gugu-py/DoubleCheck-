@@ -96,6 +96,11 @@
       const docs = next.documents.filter(d => d.role === role);
       open[role] = resolve(docs, current[role]) ?? docs.find(d => d.status === 'ok') ?? docs[0];
     }
+    // Replacing a hovered viewer during polling does not emit pointerleave.
+    if (hoverOrigin) {
+      const before = current[hoverOrigin], after = open[hoverOrigin];
+      if (after?.status !== 'ok' || !same(before, after) || before.file !== after.file) clearHover();
+    }
     current = open;
     data = next;
     offline = '';

@@ -173,6 +173,26 @@ test('hover peeks opposite endpoint, restores base tab, and click jumps without 
   assert.equal(get('.viewerPeek'), null);
 });
 
+test('polling releases an opposite preview when the hovered viewer disappears', async t => {
+  const { w, data, first, second, get } = await workspace(t, [note]);
+  const base = second();
+  first.hover('a');
+  await flush();
+  const peek = get('.viewerPeek .renderer').ctx;
+  assert.equal(get('.source .viewerBase').inert, true);
+  data.documents[0].status = 'changed';
+  data.stamp = 'changed';
+  w.dispatchEvent(new w.Event('focus'));
+  await flush();
+  assert.ok(first.signal.aborted);
+  assert.ok(peek.signal.aborted);
+  assert.equal(get('.viewerPeek'), null);
+  assert.equal(get('.source .viewerBase').inert, false);
+  assert.equal(get('.source .viewerBase').hasAttribute('aria-hidden'), false);
+  assert.equal(second(), base);
+  assert.equal(base.active, null);
+});
+
 test('splitter drag resizes only the panes, double click resets; theme switches in place', async t => {
   const { w, get, click, first } = await workspace(t);
   const handle = get('input[type=range]');
@@ -235,6 +255,15 @@ test('single-file CLI shares the viewer, without source, importer or reference c
   assert.doesNotMatch(get('.composer').textContent, /原件/);
 });
 
+function fileDrag(w, names) {
+  const files = names.map(name => new w.File([name], name));
+  return (type, types = ['Files']) => {
+    const event = new w.Event(type, { bubbles: true, cancelable: true });
+    Object.defineProperty(event, 'dataTransfer', { value: { files, types, dropEffect: '' } });
+    w.dispatchEvent(event);
+  };
+}
+
 test('dropping files shows a drop target and confirms copy for every file', async t => {
   const { w, data, get, click, posts } = await workspace(t);
   let revision = data.revision;
@@ -242,12 +271,7 @@ test('dropping files shows a drop target and confirms copy for every file', asyn
     const name = new URL(url, 'http://localhost/p/test/').searchParams.get('name');
     return Response.json({ ...data, revision: ++revision, imported: name });
   };
-  const transfer = { types: ['Files'], files: [new w.File(['one'], 'one.md'), new w.File(['two'], 'two.pdf')], dropEffect: '' };
-  const fire = (type, types = transfer.types) => {
-    const event = new w.Event(type, { bubbles: true, cancelable: true });
-    Object.defineProperty(event, 'dataTransfer', { value: { ...transfer, types } });
-    w.dispatchEvent(event);
-  };
+  const fire = fileDrag(w, ['one.md', 'two.pdf']);
   fire('dragenter', ['text/plain']);
   assert.equal(get('.dropOverlay'), null);
   fire('dragenter');
@@ -268,6 +292,31 @@ test('dropping files shows a drop target and confirms copy for every file', asyn
   assert.match(posts[1].url, /name=two\.pdf/);
   assert.match(posts[1].url, /revision=3/);
   assert.equal(get('dialog[open]'), null);
+});
+
+test('a failed drop shows and retries only uncommitted files', async t => {
+  const { w, data, get, click, posts } = await workspace(t);
+  const names = ['one.md', 'two.md', 'three.md', 'four.md'];
+  fileDrag(w, names)('drop');
+  await flush();
+  w.post = (_, file) => posts.length === 3 ? new Response('locked', { status: 423 })
+    : Response.json({ ...data, revision: ++data.revision, imported: file.name });
+  await click('dialog .primary');
+  assert.ok(get('dialog[open] [role=alert]'));
+  assert.deepEqual([...get('dialog ul').querySelectorAll('b')].map(b => b.textContent), names.slice(2));
+  await click('dialog .primary');
+  assert.deepEqual(posts.map(p => p.body.name), [...names.slice(0, 3), ...names.slice(2)]);
+  assert.equal(get('dialog[open]'), null);
+});
+
+test('Back from a direct drop loads the workspace picker without uploading', async t => {
+  const { w, get, click, posts } = await workspace(t);
+  fileDrag(w, ['offer.md'])('drop');
+  await flush();
+  await click('dialog[open] .row:last-of-type button');
+  assert.equal(get('dialog[open] .paths button')?.textContent, 'a.md');
+  assert.equal(w.document.activeElement, get('dialog[open] input[type=search]'));
+  assert.equal(posts.length, 0);
 });
 
 test('workspace import and explicit confirmation before sending external bytes', async t => {

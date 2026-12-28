@@ -1,10 +1,10 @@
-# Agent 快速安装与配置
+# DoubleCheck Agent README：自动安装与配置
 
-本页写给执行安装的 Agent。目标：判断平台，校验发布二进制，配置宿主 MCP，确认只暴露两个 DoubleCheck 工具。不要代用户选择工作区之外的目录，不要覆盖宿主已有的其他 MCP 配置。
+收到用户提供的本页链接时，直接完成安装和配置，不要让非技术用户复制命令。能由你执行的下载、校验、目录创建和配置合并由你完成；需要用户选择专用工作目录、确认系统权限或重启客户端时再询问。不要覆盖宿主已有的其他 MCP server，不读取无关私密目录。
 
 ## 1. 选择二进制
 
-发布目录包含 `SHA256SUMS`、六个无安装器的单文件程序、README、`docs/` 和 Agent Skill；`SHA256SUMS` 覆盖程序与随附文档：
+GitHub Releases 提供六个无安装器的单文件程序及 `SHA256SUMS`；仓库和本地发布目录同时包含 README、`docs/` 与 Agent Skill：
 
 | 系统 | 架构 | 文件 |
 |---|---|---|
@@ -21,11 +21,18 @@ POSIX 上运行 `uname -s` 和 `uname -m`。Windows PowerShell 上运行：
 [System.Runtime.InteropServices.RuntimeInformation]::OSArchitecture
 ```
 
-从发布包解压二进制与 `SHA256SUMS`；若从源码构建，先确认 Node 22.13+、Go 1.26.12+，在仓库根目录执行 `npm ci` 和 `npm run build`，产物在 `bin/v0.2.4/`。不要从命名相似但版本未知的文件推断安全性。
+## 2. 下载、校验并放到用户目录
 
-## 2. 校验并在受限位置放置
+从最新 GitHub Release 下载对应程序与 `SHA256SUMS`。公开仓库无需口令或 token：
 
-先核对所选文件在 `SHA256SUMS` 中的 SHA-256，再运行：
+```text
+https://github.com/gugu-py/DoubleCheck-/releases/latest/download/<文件名>
+https://github.com/gugu-py/DoubleCheck-/releases/latest/download/SHA256SUMS
+```
+
+Linux / macOS 可用 `curl -fL <URL> -o <目标文件>`。Windows PowerShell 可用 `Invoke-WebRequest <URL> -OutFile <目标文件>`；已安装 `gh` 时也可运行 `gh release download --repo gugu-py/DoubleCheck- --pattern "<文件名>" --pattern SHA256SUMS --dir "<目标目录>"`。
+
+核对所选文件在 `SHA256SUMS` 中的 SHA-256：
 
 ```sh
 # Linux
@@ -39,24 +46,26 @@ shasum -a 256 doublecheck-darwin-arm64
 Get-FileHash -Algorithm SHA256 .\doublecheck-windows-amd64.exe
 ```
 
-哈希必须与 `SHA256SUMS` 对应行完全一致；不一致就停止，不执行文件。建议放在用户可写的专用目录，如 `~/.local/bin`、`~/bin` 或 `%USERPROFILE%\tools\doublecheck\`，一般不需要管理员权限。
+哈希必须与 `SHA256SUMS` 中对应文件名那一行完全一致；不一致就停止，不执行文件。建议放在用户可写的专用目录，如 `~/.local/bin`、`~/bin` 或 `%USERPROFILE%\tools\doublecheck\`，一般不需要管理员权限。
 
 ```sh
 chmod +x /path/to/doublecheck-linux-amd64
 ```
 
-如果 macOS 因从浏览器下载而阻止启动，且哈希已核对，可在用户同意后对该文件执行 `xattr -d com.apple.quarantine /path/to/doublecheck-darwin-arm64`。Windows 若报告下载文件被阻止，可在哈希核对后用 `Unblock-File .\doublecheck-windows-amd64.exe`；不要关闭系统安全防护。
+macOS 若因从浏览器下载而阻止启动，且哈希已核对，在用户同意后对该文件执行 `xattr -d com.apple.quarantine /path/to/doublecheck-darwin-arm64`。Windows 若报告下载文件被阻止，在哈希核对后用 `Unblock-File .\doublecheck-windows-amd64.exe`；不要关闭系统安全防护。
+
+无法下载 Release 时再从源码构建：确认 Node 22.13+、Go 1.26.12+，在仓库根目录执行 `npm ci` 和 `npm run build`，产物在 `bin/v0.2.4/`。不要从未知来源或仅凭文件名推断安全性。
 
 ## 3. 准备专用工作区
 
-`-root` 是整个应用的读写授权边界。只在用户指定的专用项目目录上授权，不要指向主目录、磁盘根目录或包含无关材料的目录：
+先让用户指定一个专用项目文件夹（或确认你为当前任务新建的文件夹）。`-root` 是整个应用的读写授权边界，不要指向主目录、磁盘根目录或包含无关材料的目录：
 
 ```sh
 mkdir -p /path/to/doublecheck-workspace
 /path/to/doublecheck-linux-amd64 -version
 ```
 
-应输出版本（当前发布为 `0.2.4`）。`-root` 目录必须已经存在。不要把 `-no-open` 写进长期 MCP 配置；首次成功写入或显式 `-project` 时通常需要打开本机浏览器，若当时不需要启动浏览器，临时加 `-no-open` 并从工具结果取 URL。
+应输出版本号（当前发布为 `0.2.4`）。`-root` 目录必须已经存在。不要把 `-no-open` 写进长期 MCP 配置；首次成功写入或显式 `-project` 时通常需要打开本机浏览器，若当时不需要启动浏览器，临时加 `-no-open` 并从工具结果取 URL。
 
 ## 4. 配置宿主 MCP
 
@@ -92,7 +101,7 @@ JSON 字符串里的反斜杠要写成 `\\`，或统一使用 `/`。不要把可
 
 ## 5. 验证与首次使用
 
-在宿主里确认工具列表只包含 `read_annotations` 和 `write_annotations`。不要手写 stdio 客户端或直接请求本地 HTTP 来代替宿主 MCP 取证。然后用宿主的原生文件工具把资料放入工作区，调用 `read_annotations({})` 取得修订号与本机 URL，写入带 `reference` 的 AI 标注，由用户打开 URL 浏览。
+在宿主里确认工具列表只包含 `read_annotations` 和 `write_annotations`。不要手写 stdio 客户端或直接请求本地 HTTP 来代替宿主 MCP 取证。然后用宿主的原生文件工具把资料放入工作区，调用 `read_annotations({})` 取得修订号与本机 URL，写入带 `reference` 的 AI 标注，由用户打开 URL 浏览。安装确认后直接告诉用户：以后只需把材料交给你并说“用 DoubleCheck 检查 / 打开”，不用自己输入命令。
 
 完整标注格式、坐标约定和修订流程见 [DoubleCheck Skill](../.agents/skills/doublecheck/SKILL.md)。数据会保存什么、会访问什么，见 [隐私与数据边界](privacy.md)。
 

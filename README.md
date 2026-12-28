@@ -2,7 +2,7 @@
 
 在本机浏览器对照 AI 交付物与可信原件。左侧自动打开已标注的交付物，右侧可导入原件。两栏文件只读，均可标注和相互引用。支持 Markdown、普通和扫描 PDF、图片、Word `.docx`、Excel `.xlsx`。
 
-[实现与边界](docs/implementation-plan.md) · [Agent Skill](.agents/skills/doublecheck/SKILL.md) · [真人 E2E](docs/e2e.md) · [历史决策](docs/decisions.md)
+[实现与边界](docs/implementation-plan.md) · [Agent 全平台安装](docs/agent-setup.md) · [隐私与数据边界](docs/privacy.md) · [Agent Skill](.agents/skills/doublecheck/SKILL.md) · [真人 E2E](docs/e2e.md) · [历史决策](docs/decisions.md)
 
 ## 打开项目
 
@@ -46,4 +46,4 @@ doublecheck -root /path/to/workspace -project
 
 - `doublecheck report.md` 使用同一阅读器的单栏布局，仅加载指定文件的快照。批注在进程退出时清除，不启用目录访问、导入、MCP 或 `.dcheck`。
 - 源码需要 Node 22.13+、Go 1.26.12+。执行 `npm ci`，再运行 `npm run check`（前端单测、构建、Go vet/test、组件及真实 stdio 集成测试）或 `npm run build`（检查后构建六个平台）。`npm run build:web` 只生成 `dist/` 中的正式阅读器与许可清单，干净仓库需在 `go test` 前执行。编辑 `web/`，不要手改生成的 HTML。
-- 发布目录 `bin/v<版本号>/` 含 Windows、macOS、Linux 的 amd64 / arm64 程序及 `SHA256SUMS`。版本取自 `package.json`；同版本成功构建会替换该版本。用 `-version` 查看程序版本，`-licenses` 查看前端依赖许可。
+- 发布目录 `bin/v<版本号>/` 含 Windows、macOS、Linux 的 amd64 / arm64 程序、`SHA256SUMS`、README、`docs/` 和 Agent Skill。版本取自 `package.json`；同版本成功构建会替换该版本。用 `-version` 查看程序版本，`-licenses` 查看前端依赖许可。

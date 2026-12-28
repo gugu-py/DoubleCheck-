@@ -19,7 +19,16 @@ export function measure(root, range) {
     text = textOf(range);
   return { start, end: start + text.length, text };
 }
-export function locate(root, { start, end, text }) {
+export function scrollToText(viewer, root, mark, onlyIfOutside = false) {
+  const range = locate(root, mark);
+  if (!range) return;
+  const bounds = range.getBoundingClientRect();
+  const viewport = viewer.getBoundingClientRect();
+  if (onlyIfOutside && bounds.top >= viewport.top && bounds.bottom <= viewport.bottom) return;
+  viewer.scrollTop += bounds.top - viewport.top - (onlyIfOutside ? 80 : 100);
+}
+
+export function locate(root, { start, end }) {
   if (!root) return null;
   const range = document.createRange();
   let at = 0;

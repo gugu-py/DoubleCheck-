@@ -7,18 +7,28 @@ import { JSDOM } from 'jsdom';
 
 const html = readFileSync('dist/index.html', 'utf8');
 
-async function reader(t) {
-  const dom = new JSDOM(html, { url: 'https://demo.invalid/', runScripts: 'outside-only' });
+async function reader(t, fetch) {
+  const url = fetch ? 'https://demo.invalid/d/test/' : 'https://demo.invalid/';
+  const dom = new JSDOM(html, { url, runScripts: 'outside-only' });
   const w = dom.window;
+  if (fetch) w.fetch = fetch;
   const doc = w.document;
   t.after(() => w.close());
   // jsdom has no layout engine, scrolling or native dialogs.
-  w.HTMLElement.prototype.scrollTo = () => {};
+  w.HTMLElement.prototype.scrollTo = function (left, top) {
+    this.scrollLeft = left;
+    this.scrollTop = top;
+  };
   w.HTMLElement.prototype.scrollIntoView = () => {};
   w.HTMLElement.prototype.setPointerCapture = () => {};
   w.HTMLDialogElement.prototype.show = w.HTMLDialogElement.prototype.showModal = function () { this.open = true; };
   w.HTMLDialogElement.prototype.close = function () { this.open = false; };
   w.Range.prototype.getBoundingClientRect = () => ({ top: 100, left: 40, width: 90, bottom: 120 });
+  w.CSS ??= {};
+  w.CSS.highlights = new Map();
+  w.Highlight = class extends Set {
+    constructor(...ranges) { super(ranges); }
+  };
   const find = selector => doc.querySelector(selector);
   const get = selector => {
     const el = find(selector);
@@ -52,6 +62,24 @@ test('dual panes, Markdown fallback and a prompt citation without previous AI', 
   assert.ok(get('.browser'));
 });
 
+test('source text reverse lookup and highlights track the mounted pane', async t => {
+  const { w, get, find, click } = await reader(t);
+  const evidence = () => [...w.CSS.highlights.get('evidence')].map(String);
+  assert.deepEqual(evidence(), ['周六下午三点']);
+  w.Range.prototype.getClientRects = function () {
+    return this.startOffset === 21 ? [{ top: 0, left: 0, bottom: 20, right: 60 }] : [];
+  };
+  await click('.textSource div');
+  assert.match(get('article .chosen').textContent, /30 人/);
+  assert.deepEqual(evidence(), [get('.textSource div').textContent.slice(21, 27)]);
+  await click('[title="显示或隐藏原文"]');
+  assert.equal(find('article .chosen'), null);
+  assert.deepEqual(evidence(), []);
+  await click('[title="显示或隐藏原文"]');
+  const [range] = w.CSS.highlights.get('evidence');
+  assert.equal(range.startContainer.parentElement, get('.textSource div'));
+});
+
 test('demo editor keeps search closed and previews custom Markdown and prompt', async t => {
   const { w, get, find, click, change } = await reader(t);
   await click('header select + button');
@@ -77,10 +105,72 @@ test('select text across formatting, add its coordinates and remove only the dra
   await click('.popup button:nth-child(2)');
   const chip = get('.chips button');
   assert.equal(chip.title, range.toString());
+  assert.equal(w.CSS.highlights.get('marked').size, 1);
   assert.match(chip.textContent, /summary#text@\d+,\d+/);
   await click('[title="移除引用"]');
   assert.equal(find('.chips'), null);
   assert.match(get('[title="标记与反馈"]').textContent, /1/);
+  await click('[title="标记与反馈"]');
+  await click('[title="删除标记"]');
+  assert.equal(w.CSS.highlights.get('marked').size, 0);
+});
+
+test('drafts and pending quotes survive switching documents until reset', async t => {
+  const { w, doc, get, find, click, change, sample } = await reader(t);
+  const range = doc.createRange();
+  range.selectNodeContents(get('.textSource div'));
+  w.getSelection().addRange(range);
+  doc.dispatchEvent(new w.Event('selectionchange'));
+  await flush();
+  await click('.popup button:nth-child(2)');
+  assert.equal(doc.activeElement, get('form textarea'));
+  await change('form textarea', 'draft');
+  await sample('plain');
+  assert.equal(find('form'), null);
+  await sample('chat');
+  assert.equal(get('form textarea').value, 'draft');
+  assert.match(get('.chips button').textContent, /^prompt#text@0,/);
+  await click('[title="标记与反馈"]');
+  await click('.quick > button');
+  assert.equal(find('form'), null);
+  assert.equal(find('[title="标记与反馈"]'), null);
+});
+
+test('failed feedback retains the draft for a retry; only sending posts it', async t => {
+  const posts = [];
+  const { get, find, click, change } = await reader(t, async (url, options) => {
+    if (url === 'data') return { json: async () => ({ markdown: '# Report' }) };
+    posts.push([url, options.method, JSON.parse(options.body)]);
+    return { ok: posts.length > 1 };
+  });
+  await click('[title="反馈"]');
+  await change('form textarea', 'retry');
+  assert.equal(posts.length, 0);
+  await click('form .send');
+  assert.equal(get('form textarea').value, 'retry');
+  assert.match(get('[role="status"]').textContent, /发送失败/);
+  await click('form .send');
+  assert.equal(find('form'), null);
+  assert.equal(get('.reply').textContent.trim(), 'retry');
+  assert.deepEqual(posts, Array(2).fill(['feedback', 'POST', { text: 'retry', quotes: [] }]));
+});
+
+test('switching tabs restores zoom and scroll per source; Escape cancels the pen', async t => {
+  const { w, get, find, click, sample } = await reader(t);
+  await sample('report');
+  await click('[title="放大"]');
+  get('.viewer').scrollTo(20, 45);
+  await click('.tabs button:nth-child(3)');
+  assert.equal(get('.sheet').style.width, '100%');
+  await click('.tabs button:nth-child(2)');
+  assert.equal(get('.sheet').style.width, '120%');
+  assert.equal(get('.viewer').scrollLeft, 20);
+  assert.equal(get('.viewer').scrollTop, 45);
+  await click('[title="拖动框选 PDF 或图片"]');
+  get('.sheet.pen');
+  w.dispatchEvent(new w.KeyboardEvent('keydown', { key: 'Escape' }));
+  await flush();
+  assert.equal(find('.sheet.pen'), null);
 });
 
 test('PDF preview reverse lookup, field search, image annotation and feedback jump', async t => {

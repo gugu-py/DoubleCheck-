@@ -1,97 +1,50 @@
 # 对拍 DoubleCheck
 
-默认双栏：左侧阅读 Agent 的 Markdown，右侧对照原件。没有外部来源时右栏显示 Markdown 原稿，可用右上角按钮收起。选中文字后才出现引用操作。
+在本机浏览器对照 AI 交付物与可信原件。左侧自动打开已标注的交付物，右侧可导入原件。两栏文件只读，均可标注和相互引用。支持 Markdown、普通和扫描 PDF、图片、Word `.docx`、Excel `.xlsx`。
 
-[产品决策与需求摘录](docs/decisions.md) · [实现边界](docs/implementation-plan.md) · [真人 E2E 验收](docs/e2e.md)
+[实现与边界](docs/implementation-plan.md) · [Agent Skill](.agents/skills/doublecheck/SKILL.md) · [真人 E2E](docs/e2e.md) · [历史决策](docs/decisions.md)
 
-## 先试界面
+## 打开项目
 
-直接打开 [index.html](index.html)，不用安装依赖。右上角切换「纯 Markdown」「对话引用」「图文年报」。点「编辑」可粘贴内容或打开本地 `.md`，也可以在「对话来源」填写原始提问。
-
-- 对话样例故意保留 **20 人 / 30 人** 的冲突。点击摘要中的数字，对照用户原话。
-- 年报样例有图片和扫描页。点击页码定位，右侧框选图标可以标记任意区域。年报里的 19.56% 和原文 15.96% 不一致。
-- 右侧放大镜或 `Ctrl/⌘ K` 搜文件、字段、原文与 PDF 文本层，方向键选中后回车跳转。扫描件和图片可搜文件名、已引用字段，不做 OCR。
-- PDF / 图片点「标注」拖框，文字直接划选，再选「仅标记」或「标记并引用」。悬停或点击页顶标记图标，可从标记或反馈引用跳回原处。演示里的反馈仅保存在浏览器。不要把 `index.html` 单独移走，年报预览用到了 `demo/` 图片。
-
-## 本机运行
-
-已有二进制时无需 Node 或 Go。用对应平台的可执行文件替代以下命令中的 `doublecheck`。直接阅读一个文件：
+已有二进制时无需安装 Node 或 Go。用对应平台的可执行文件替换命令中的 `doublecheck`。指定专用工作区，避免授权整个主目录：
 
 ```sh
-doublecheck report.md
+doublecheck -root /path/to/workspace -project
 ```
 
-启动后自动打开系统默认浏览器，进程运行时页面有效。MCP 页面顶部显示当前会话 ID 前 8 位，不展示访问令牌。`-no-open` 只输出地址，不拉起浏览器。文件模式不连接 Agent。
+`-project` 不连接 Agent；默认自动打开浏览器，`-no-open` 仅输出地址。新项目左侧为空，等待 Agent 标注交付物。右上角「导入原件」可直接选工作区文件；从电脑另选文件时须确认复制，内容相同则复用，不覆盖同名文件。
 
-## 从源码构建
-
-需要 Node 22.13+、Go 1.26.12+。在仓库根目录执行：
-
-```sh
-npm ci
-npm run build
-```
-
-`npm run build` 先执行 `npm run check`，任一检查失败就停止，不替换 `bin/` 中的程序。检查顺序：Markdown 和搜索单元测试 → 编译 Svelte 及准备 PDF.js 资源 → `go vet` 与 Go 测试 → [DOM 冒烟](tests/reader.test.js)和[真实 stdio 进程集成测试](tests/mcp.test.js)。测试用虚构资料与临时会话目录，不访问真实案卷，也不算真人 E2E。
-
-- `npm test` 或 `npm run check`：只执行上述检查。集成测试会临时构建本机程序，退出时清理。
-- `npm run build:web`：仅刷新根目录 `index.html` 和 `dist/`。`main.go` 嵌入 `dist/`，因此干净仓库不能先跑 `go test`。改界面请编辑 `web/`，不要编辑生成的 HTML。
-- `npm run build`：检查通过后生成 `bin/v<版本号>/`，包含 Windows、macOS、Linux 的 amd64 / arm64 六个程序及 `SHA256SUMS`。版本取自 `package.json`，同时写入 `-version` 和 MCP 初始化响应。相同版本重新构建会替换该版本的构建产物，保留其他版本。新候选请先用 `npm version patch --no-git-tag-version` 或显式指定新版本。
-
-例如验证 `0.1.0` 的 Linux 构建：
-
-```sh
-cd bin/v0.1.0
-./doublecheck-linux-amd64 -version
-sha256sum -c SHA256SUMS
-```
-
-切换版本后要更新 MCP 配置中的绝对路径并重启客户端。图标来自 Lucide，PDF 阅读使用 PDF.js。
+- **阅读布局**：拖动中间分隔线调整两栏宽度，双击恢复默认。顶部日月按钮切换浅色与深色，图片和 PDF 保留原色。
+- **搜索原件**：右侧标签栏放大镜或 `Ctrl/⌘ K` 搜文件、引用、批注及可提取的正文，方向键选中、回车跳转。图片和扫描页不做 OCR。
+- **文字**：在 Markdown、Word 或普通 PDF 中划选。**图片和扫描 PDF**：切到框选后拖出矩形。
+- **Excel**：双击单格，按住鼠标拖选连续区域，或单击起点后按 Shift 点击终点。拖到边缘自动滚动。
+- 选好后可直接保存，也可添加批注或在另一栏再选一处建立引用。悬停时两栏联动高亮，点击标注回跳，目录仅通过「标注」按钮主动打开。蓝色为 AI，黄色为人工，绿色为当前聚焦。
+- 在同一工作区重新启动即可恢复。`.dcheck` 是带版本号的 JSON，含明文批注及选中文字，不复制原件。路径改变后按 SHA-256 找回，内容改变保留旧标注、不自动迁移。`.dcheck.lock` 是跨进程写锁文件，空文件留在磁盘属正常，勿手动删除。只在提交期间独占，陈旧修订会被拒绝。
 
 ## 连接 Agent
 
-无位置参数时运行 MCP stdio。示例配置（换成可执行文件的绝对路径）：
+无位置参数、不加 `-project` 时是 MCP stdio 服务。例如：
 
 ```json
-{"mcpServers":{"doublecheck":{"command":"/absolute/path/to/bin/v0.1.0/doublecheck-linux-amd64"}}}
+{"mcpServers":{"doublecheck":{"command":"/absolute/path/to/bin/v0.2.1/doublecheck-linux-amd64","args":["-root","/absolute/path/to/workspace"]}}}
 ```
 
-调用 `show_markdown` 只需要一个字段：
+**v0.2 只有两个 MCP 工具。** 文件发现、解析、生成和修改由宿主原生工具完成。没有旧版工具别名、会话目录参数或自动存档迁移。更新配置后重启客户端，旧版存档不被改写。
+
+1. `read_annotations({})` 读取当前修订号、标注和本机 URL。可单独或同时按 `author`（`human` / `ai`）和 `file` 过滤，例如 `{"author":"human","file":"报告.md"}`。文件匹配引用两端，历史标注请核对 `hash`。
+2. `write_annotations` 原子增改删 **AI** 标注。假设工作区已有 `报告.md`，包含唯一短语「应付金额」，且当前修订为 0：
 
 ```json
-{"markdown":"# 旅行计划\n\n周六上午出发。"}
+{"revision":0,"annotations":[{"file":"报告.md","role":"deliverable","anchor":{"kind":"text","quote":"应付金额"},"comment":"请核实是否含税。"}]}
 ```
 
-工具启动本地浏览器并返回 `{id,url}`。Agent 也可把 URL 给用户。**不需要 Skill、特殊标签、API Key 或额外模型。** `prompt`、`sources` 都是可选项：
+首次成功写入默认打开项目页。工具返回新修订号、标注 ID 和 URL。浏览器人工批注保存后，Agent 须主动读回，不会被自动唤醒。冲突时重读并核对，不强制覆盖。更多格式和引用示例见 [Skill](.agents/skills/doublecheck/SKILL.md)。
 
-```json
-{
-  "markdown":"活动限 30 人。[核对要求](#prompt) · [公告](#notice)",
-  "prompt":"活动限 20 人。",
-  "sources":[{"id":"notice","title":"公告","text":"场地最多容纳 20 人。"}]
-}
-```
+服务仅绑定 `127.0.0.1`。随机链接只在进程存活时有效，持有者可访问该工作区阅读器，请勿转发。本地锁不阻止外部程序直接修改文件。
 
-用户发送反馈后，让同一会话中的 Agent 调用 `read_feedback`，参数为 `{"id":"上次返回的 id"}`。这是主动读取，不会自动唤醒 Agent。返回最近 100 条消息及引用，不清空记录。
+## 演示与构建
 
-附件默认关闭。显式添加 `"args":["-root","/path/to/allowed-folder"]` 后可用 `{"id":"annual.pdf","path":"annual.pdf"}` 引用该目录内的 PDF 或图片。只授权专用目录。精确定位优先用包裹标签，如 `<dc ref="prompt#text@0,4">活动限额</dc>`，直接高亮正文中的短语。补充出处用 inline，如 `<!--dc:annual.pdf#2@65,340,935,391-->`。坐标和示例见 [Skill](.agents/skills/doublecheck/SKILL.md)。
-
-## MCP 会话存档
-
-每个 MCP 进程绑定一个会话目录。ID 优先级：`-session <ID>` → `DOUBLECHECK_SESSION_ID` → 子进程实际收到的 `PI_SESSION_ID` → 每次启动随机生成。可用字母、数字、下划线和连字符，最多 100 字符。宿主若复用同一进程服务多个聊天，应为每个独立会话启动单独进程并传不同 ID，不能仅靠页面自动识别聊天。不要在全局配置里写死共享 ID。
-
-默认目录为系统用户配置目录下的 `doublecheck/sessions/`，可用 `-sessions-dir DIR` 指定父目录。结构如下：
-
-```text
-<完整会话 ID>/
-  index/<文档 ID>.json           # 标题和时间，按文档独立提交
-  documents/<文档 ID>/
-    body.md                     # 原始 Markdown
-    sources.json                # 提问、原文文本与附件信息
-    file-*                      # 附件快照
-    feedback/*.json             # 已发送的消息及坐标
-```
-
-`list_documents({})` 返回完整会话 ID 和本会话的文档列表。重启后用同一 ID 和存档根目录恢复，再调用该工具获取新链接。最近 8 份只是内存缓存；`read_feedback` 返回最近 100 条，历史仍保存在磁盘。本地 CLI 文件模式及静态演示不建 MCP 存档。
-
-服务只绑定 `127.0.0.1`，链接包含随机凭据，不要转发。存档是本机明文，不自动过期。草稿和未发送标记保存在浏览器。敏感材料使用后关闭服务，清理对应会话目录和浏览器数据。详见 [实现与边界](docs/implementation-plan.md)。
+- [标注实验室](experiment/index.html)：离线虚构样例，独立于项目模式，不写 `.dcheck`。正式版的 Excel 增加了拖选和多工作表。
+- [旧版 Markdown 演示](index.html) 依赖 `demo/`；`doublecheck report.md` 仍可作独立文件预览，均不连接 MCP。
+- 源码需要 Node 22.13+、Go 1.26.12+。执行 `npm ci`，再运行 `npm run check`（前端单测、构建、Go vet/test、组件及真实 stdio 集成测试）或 `npm run build`（检查后构建六个平台）。`npm run build:web` 只刷新根目录演示和 `dist/`，干净仓库需在 `go test` 前执行。编辑 `web/`，不要手改生成的 HTML。
+- 发布目录 `bin/v<版本号>/` 含 Windows、macOS、Linux 的 amd64 / arm64 程序及 `SHA256SUMS`。版本取自 `package.json`；同版本成功构建会替换该版本。用 `-version` 查看程序版本，`-licenses` 查看前端依赖许可。

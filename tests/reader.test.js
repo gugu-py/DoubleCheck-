@@ -80,6 +80,31 @@ test('source text reverse lookup and highlights track the mounted pane', async t
   assert.equal(range.startContainer.parentElement, get('.textSource div'));
 });
 
+test('wide Markdown and TSV tables retain source offsets and reveal off-screen cells', async t => {
+  const text = 'ID\tItem\tAmount\r\n01\t🚕\t$42.60\r\n02\t\t$15.00\nStatus\tSubmitted';
+  const start = text.indexOf('$15.00');
+  const markdown = `| Claim | Amount |\n|---|---:|\n| 02 | <dc ref="ledger#text@${start},${start + 6}">$15.00</dc> |`;
+  const { w, doc, get, click } = await reader(t, async () => ({ json: async () => ({
+    markdown, sources: [{ id: 'ledger', title: 'Claims.xlsx', text }],
+  }) }));
+  const cell = get('.spreadsheet tbody tr:nth-child(2) td:nth-child(3)');
+  assert.equal(get('.textSource').textContent, text);
+  assert.equal(get('.spreadsheet th:last-child').firstChild.data, 'Amount');
+  const [range] = w.CSS.highlights.get('evidence');
+  assert.equal(range.startContainer.parentElement, cell);
+  assert.equal(range.toString(), '$15.00');
+  const viewer = get('.viewer');
+  viewer.getBoundingClientRect = () => ({ left: 0, right: 400, width: 400, top: 0, bottom: 600 });
+  w.Range.prototype.getBoundingClientRect = () => ({ left: 900, right: 950, width: 50, top: 80, bottom: 110 });
+  await click('article .tableScroll[tabindex="0"] table td .phrase');
+  assert.equal(viewer.scrollLeft, 725);
+  w.getSelection().addRange(range);
+  doc.dispatchEvent(new w.Event('selectionchange'));
+  await flush();
+  await click('.popup button:nth-child(2)');
+  assert.match(get('.chips button').textContent, new RegExp(`ledger#text@${start},${start + 6}`));
+});
+
 test('demo editor keeps search closed and previews custom Markdown and prompt', async t => {
   const { w, get, find, click, change } = await reader(t);
   await click('header select + button');

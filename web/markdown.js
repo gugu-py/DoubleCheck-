@@ -3,6 +3,9 @@ import MarkdownIt from "markdown-it";
 export function render(markdown, sources) {
   const md = new MarkdownIt({ html: false, breaks: false });
   const escape = md.utils.escapeHtml;
+  // Keep the native table layout inside a pane-local scrollport.
+  md.renderer.rules.table_open = () => '<div class="tableScroll" tabindex="0" role="region" aria-label="表格"><table>\n';
+  md.renderer.rules.table_close = () => '</table></div>\n';
   const refs = [];
   const inline = new MarkdownIt({ html: false }).disable([
     "link",

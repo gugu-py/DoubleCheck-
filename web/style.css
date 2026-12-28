@@ -221,16 +221,67 @@ article pre {
   border-radius: 8px;
   line-height: 1.6;
 }
-article table {
-  display: block;
-  overflow: auto;
-  border-collapse: collapse;
+article .tableScroll,
+article pre {
+  max-width: 100%;
+  overflow-x: auto;
+  scrollbar-color: #aebdd2 #f1f4f8;
 }
-article th,
-article td {
-  border: 1px solid var(--line);
-  padding: 5px 10px;
+article pre {
+  white-space: pre;
+  overflow-wrap: normal;
+}
+article table,
+.spreadsheet table {
+  width: max-content;
+  border-spacing: 0;
+  border-top: 1px solid var(--line);
+  border-left: 1px solid var(--line);
+  font-variant-numeric: tabular-nums;
+  line-height: 1.55;
+}
+:is(article, .spreadsheet) :is(th, td) {
+  min-width: 5em;
+  max-width: 28em;
+  padding: 8px 12px;
+  border-right: 1px solid var(--line);
+  border-bottom: 1px solid var(--line);
+  vertical-align: top;
   text-align: left;
+  white-space: normal;
+  overflow-wrap: break-word;
+}
+:is(article, .spreadsheet) th {
+  background: #f1f4f8;
+  color: var(--ink);
+  font-weight: 600;
+  max-width: 16em;
+}
+:is(article, .spreadsheet) tbody tr:hover {
+  background: #f6f9ff;
+}
+article td .cite {
+  overflow-wrap: anywhere;
+}
+.viewer.spreadsheet {
+  padding: 0;
+}
+.spreadsheet .textSource {
+  padding: 0;
+}
+.spreadsheet .textSource div {
+  font-size: 14px;
+  white-space: normal;
+}
+.spreadsheet th {
+  position: sticky;
+  top: 0;
+  z-index: 1;
+}
+.spreadsheet td {
+  max-width: 22em;
+  white-space: pre-wrap;
+  overflow-wrap: anywhere;
 }
 article .cite {
   display: inline-flex;

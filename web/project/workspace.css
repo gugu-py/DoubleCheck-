@@ -1,0 +1,89 @@
+.workspace {
+  color-scheme: light;
+  --paper: #fff;
+  --shelf: #edf1f6;
+  --ink: #162a42;
+  --secondary: #445871;
+  --hover: #eaf1ff;
+  --selected: #effbf6;
+  --ai: #c8dfff;
+  --human: #ffe197;
+  --focused: #a9efdd;
+  --match: #ffd3ba;
+  --danger: #a54422;
+  --muted: #61728a;
+  --line: #dce4ee;
+  --wash: #f2f5f9;
+  --blue: #2459c9;
+  --green: #0a806a;
+  font: 14px/1.55 system-ui, 'PingFang SC', 'Microsoft YaHei', sans-serif;
+  color: var(--ink);
+  display: flex;
+  flex-direction: column;
+  height: 100dvh;
+  background: var(--paper);
+}
+.workspace.dark {
+  color-scheme: dark;
+  --ink: #e2e9f3;
+  --secondary: #c3d0de;
+  --muted: #a2b3c8;
+  --line: #364656;
+  --paper: #19232f;
+  --wash: #222f3e;
+  --shelf: #111a24;
+  --hover: #253b57;
+  --blue: #93bfff;
+  --green: #61ddbe;
+  --selected: #1c3c39;
+  --ai: #264b77;
+  --human: #654913;
+  --focused: #116150;
+  --match: #87432a;
+  --danger: #ffad92;
+}
+.workspace :is(.dc-image, .dc-pdf) { background: var(--shelf); color-scheme: light; }
+:where(.workspace *:not(.renderer *)) { box-sizing: border-box; scrollbar-width: thin; }
+:where(.workspace) .grow { flex: 1; min-width: 0; min-height: 0; }
+:where(.workspace) .row { display: flex; gap: 6px; align-items: center; }
+:where(.workspace) .cut { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+:where(.workspace) .empty { margin: auto; text-align: center; padding: 16px; overflow-wrap: anywhere; color: var(--muted); }
+:where(.workspace) .empty button { margin: auto; }
+:where(.workspace) .error { color: var(--danger); }
+:where(.workspace) :is(button, input:not(:where([type=range])), textarea):not(:where(.renderer *)) { font: inherit; color: inherit; border: 0; background: none; }
+:where(.workspace) button:not(:where(.renderer *)) {
+  cursor: pointer; display: flex; align-items: center; justify-content: center; gap: 6px;
+  padding: 7px 10px; border-radius: 7px; color: var(--secondary); font-size: 13px; white-space: nowrap;
+}
+:where(.workspace button:not(.renderer *)) svg { width: 16px; height: 16px; flex: none; }
+:where(.workspace button:not(.renderer *)):is(:hover,[aria-pressed=true]) { color: var(--blue); background: var(--hover); }
+:where(.workspace button:not(.renderer *)):disabled { opacity: .5; cursor: default; }
+:where(.workspace) :focus-visible { outline: 2px solid var(--blue); outline-offset: -2px; }
+:where(.workspace) input[type=search] { padding: 3px 5px; font-size: 13px; }
+.workspace button.primary { background: #2459c9; color: white; padding-inline: 15px; }
+.workspace button.primary:hover { background: #1544ac; }
+.workspace > header { height: 53px; flex: none; padding: 0 18px; border-bottom: 1px solid var(--line); }
+.workspace > header strong { font-size: 17px; white-space: nowrap; }
+.workspace > header strong svg { color: var(--blue); }
+.workspace > header strong span { font: 650 16px Arial; letter-spacing: -.6px; }
+.workspace .revision { font-size: 12px; color: var(--muted); font-variant-numeric: tabular-nums; margin-left: 6px; }
+.workspace .revision svg { width: 13px; height: 13px; }
+.workspace > main {
+  --panes: minmax(0, var(--left)) 1px minmax(0, var(--right));
+  display: grid; grid-template-columns: var(--panes); grid-template-rows: minmax(0, 1fr);
+}
+.workspace > main.panel { grid-template-columns: var(--panes) clamp(276px, 22vw, 360px); }
+.workspace .offline { text-align: center; padding: 6px; background: var(--wash); overflow-wrap: anywhere; }
+.workspace .notice { position: fixed; inset: 60px auto auto 50%; transform: translateX(-50%); pointer-events: none; z-index: 5;
+  background: var(--ink); color: var(--paper); max-height: 5em; overflow: hidden; font-size: 13px; border-radius: 8px; padding: 9px 16px; max-width: 90vw; width: max-content; overflow-wrap: anywhere; }
+@media (max-width: 1050px) {
+  .workspace > main.panel { grid-template-columns: var(--panes); grid-template-rows: minmax(0, 1fr) min(28dvh, 230px); }
+  .workspace > main.panel > aside { grid-column: 1/-1; }
+}
+@media (max-width: 760px) {
+  .workspace > header { padding-inline: 9px; height: 45px; gap: 1px; }
+  .workspace > header button { padding-inline: 6px; font-size: 12px; }
+  .workspace > header strong span, .workspace .revision svg { display: none; }
+  .workspace > main, .workspace > main.panel { grid-template-columns: 100%; grid-template-rows: 45fr 55fr; }
+  .workspace > main.panel { grid-template-rows: 45fr 55fr min(22dvh, 180px); }
+}

@@ -16,10 +16,24 @@
   const initial = untrack(() => refs[current]);
   let id = $state(initial?.id || untrack(() => sources[0].id));
   let source = $derived(sources.find((s) => s.id === id));
+  let rows = $derived(sheetRows(source));
   let page = $state(initial?.page || 1);
   let zoom = $state(100);
   let total = $state(untrack(() => demo ? 3 : 1));
   let viewer = $state(), tabs = $state(), sheet = $state(), text = $state();
+
+  function sheetRows(s) {
+    if (!s?.text?.includes('\t') || s.id === 'prompt' || s.id === 'raw') return;
+    const lines = s.text.split(/(?<=\n)/);
+    const columns = lines[0].split('\t').length;
+    if (columns < 2 || !lines.slice(1).some(line => line.split('\t').length === columns)) return;
+    // Keep separators in the DOM: UTF-16 offsets are shared by search, citations and feedback.
+    return lines.map(line => {
+      const newline = line.match(/\r?\n$/)?.[0] ?? '';
+      const cells = line.slice(0, line.length - newline.length).split('\t');
+      return cells.map((value, i) => ({ value, after: i < cells.length - 1 ? '\t' : newline }));
+    });
+  }
 
   export function textSource() {
     return { id, root: side ? text : null };
@@ -112,7 +126,7 @@
         </button>
       </div>
     {/if}
-    <div class={["viewer", { paper: source.path }]} bind:this={viewer}>
+    <div class={["viewer", { paper: source.path, spreadsheet: rows }]} bind:this={viewer}>
       {#if source.path}
         <MediaSheet
           bind:this={sheet} {source} {demo} {page} {zoom} {refs} {current} {notes}
@@ -122,7 +136,18 @@
       {:else}
         <div class="textSource">
           <!-- svelte-ignore a11y_no_static_element_interactions, a11y_click_events_have_key_events -->
-          <div bind:this={text} onclick={reverse}>{source.text}</div>
+          <div bind:this={text} onclick={reverse}>
+            {#if rows}
+              <table aria-label={source.title}>
+                <thead><tr>{#each rows[0] as cell}<th scope="col">{cell.value}<span hidden>{cell.after}</span></th>{/each}</tr></thead>
+                <tbody>
+                  {#each rows.slice(1) as row}
+                    <tr>{#each row as cell}<td>{cell.value}<span hidden>{cell.after}</span></td>{/each}</tr>
+                  {/each}
+                </tbody>
+              </table>
+            {:else}{source.text}{/if}
+          </div>
         </div>
       {/if}
     </div>

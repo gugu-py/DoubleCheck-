@@ -1,28 +1,31 @@
-# DoubleCheck · 极简版
+# DoubleCheck v0.2 项目模式
 
-## 产品边界
+## 边界
 
-产品取舍见[决策记录](decisions.md)。先阅读，再查验，最后反馈。默认双栏，左侧正文，右侧打开引用来源；若没有来源则显示 Markdown 原稿。用户可手动收起右栏。没有任务列表、核查进度、通过/驳回、连线或常驻聊天框。来源不是结论正确的保证。
-
-[Traceable Text](references/2409.13099v1.pdf) 的启发是把相关短语放在眼前，同时保留原文上下文；[Cite](https://github.com/feRpicoral/cite) 的启发是让不同阅读器接收统一的定位请求。前者的医疗文本研究结果不能直接推广至扫描财报。此前的[调研](market-research.md)仅作为历史参考，不是开发清单。
-
-## 当前实现
+左侧只读 AI 交付物，右侧只读可信原件。两栏都能选区、批注、查看对侧证据和反向定位。没有内置模型、账号、云服务、数据库、文档编辑、OCR 或公式计算。旧版静态演示和单文件 Markdown CLI 不连接项目。
 
 ```text
-用户自己的 Agent ── MCP stdio ── Go 单文件程序 ── 127.0.0.1 ── Svelte 阅读页
-                   show_markdown →                         ← 反馈与引用
-                   read_feedback ←
+宿主原生文件工具 → 工作区文件 ← Go os.Root → 本机 Svelte 阅读器
+Agent ⇄ MCP read_annotations / write_annotations ⇄ .dcheck ⇄ 人工标注
 ```
 
-- **最少输入：** `show_markdown({markdown})`。服务器不调用模型、不要求数据库、不监听公网。简单文件也能用 CLI 阅读。桌面浏览器与 Agent 在同一台机器上。
-- **可选上下文：** `prompt` 置于第一标签，`sources` 接收文本或授权目录内附件。普通 Markdown 链接 `[查看要求](#prompt)` 即可切换，无需 Agent 理解坐标。
-- **精确引用：** 优先用包裹标签 `<dc ref="prompt#text@0,4">原有短语</dc>`，正文短语本身高亮。次要或不便包裹的引用用句末 inline 按钮。文本位置为原消息 UTF-16 左闭右开区间；`<!--dc:annual.pdf#2@65,340,935,391-->` 为页码和左上、右下千分坐标。图片页码固定为 1。前端禁用原始 HTML；引用由专门的 Markdown 规则产生。摘要选区 `summary#text@…` 基于可见正文文本，不计引用按钮，反馈带原文摘录。
-- **存档：** 每个 MCP 进程绑定一个会话目录。先保存文档、附件快照，再原子发布本会话索引项；`list_documents` 只返回该会话的文档和当前端口下的链接。普通 CLI 阅读不进入 MCP 存档。
-- **反馈：** 浏览器标记和草稿本地保存；用户明确发送时才把消息和引用交给 Go 进程。Agent 用返回的文档 ID 拉取。单独打开 HTML 的演示不会发送到 MCP。
-- **平台：** Windows、macOS、Linux 分别构建 amd64 和 arm64。移动端目前只有响应式页面，不能用手机的 localhost 直接打开电脑上的服务。未实现移动端原生服务、局域网共享、签名或安装器。
+Go 绑定 127.0.0.1，以随机路径隔离进程，校验 Host 与写请求 Origin。`-root` 是授权边界，请指定专用目录。浏览器只按登记指纹取文件；工作区外的原件经用户确认上传，内容相同优先复用，同名异内容拒绝覆盖。文件选择器跳过隐藏目录和 `node_modules`。单文件限 128 MiB，Office 声明解压体积限 256 MiB，项目 JSON 限 32 MiB。
 
-## 测试和下一步
+## 持久化与协作
 
-1. 先用 [演示](../index.html) 验证普通 Markdown、提问冲突、扫描页三个场景。记录找到冲突需要多久、是否遗漏条件。编辑面板可换成自己的样本。`npm run build:web` 会覆盖生成的 HTML，请修改 `web/`。
-2. `npm run build` 自动检查并输出 `bin/v<版本号>/`。对照 [README](../README.md) 选择该目录下的程序，在真实 MCP 客户端试发一篇文档，验证只传 Markdown、关闭浏览器后重开链接、划词反馈、图片框选和反馈回读。不同操作系统需分别实测，交叉编译不等于已运行。
-3. 下一轮只解决试用中出现的问题。暂不引入会话数据库、账号、自动判断或独立客户端。网页目前传纯文本，PDF 使用 PDF.js 画布，图片和扫描件不需要 OCR；演示年报用预渲染页。任意网页抓取、Office 转换、音视频仍不在本版范围内。
+- `.dcheck` 保存 `schemaVersion`、`revision`、`documents` 与 `annotations`。位置引用记相对路径、角色、SHA-256 和格式锚点；不保存文件副本。批注及选中引文为本地明文。文件路径是别名，按指纹和角色投影标注。旧内容被替换或删除后保留历史，不自动迁移；恢复相同字节时可重新定位。
+- 所有提交先独占 `.dcheck.lock`（Unix flock / Windows LockFileEx），再重读项目、核对基础修订号、校验作者和整批操作，最后同步临时文件并同目录改名。锁只在提交期间持有；进程退出由系统释放。不得删除或替换锁文件。原件编辑器、手改 JSON、非本地同步盘不受锁协议保护。
+- 浏览器轮询项目修订号及文件元数据提示，冲突保留草稿；人工和 AI 标注分开写入。MCP 不接受指定作者的写入，不提供文件列表、文档发布、会话恢复等工具。协议见 [Skill](../.agents/skills/doublecheck/SKILL.md)。
+
+## 阅读和定位
+
+`web/Project.svelte` 管理双栏、草稿和项目刷新；`web/project/Viewer.svelte` 负责生命周期及统一的 `paint`、`jump`、可选 `zoom` 和 `find`。各格式位于 `web/renderers/`。
+
+- Markdown / DOCX：markdown-it 和 docx-preview 生成安全正文，文字锚点为唯一精确引文或 UTF-16 区间，CSS Highlights 不改变 DOM。以内容复核为目标，不加载外链、Word 嵌入对象、文档字体和复杂版式。
+- PDF：PDF.js Viewer，每栏独立 Worker。划词转页内归一化矩形，扫描件用区域。禁用脚本、表单和可执行链接。
+- 图片：Annotorious 框选、Panzoom 平移缩放，按整图比例保存。
+- XLSX：SheetJS CE 读取已保存的值，AG Grid Community 虚拟滚动。多表按原始行列定位。支持单格、反向拖选、边缘自动滚动及 Shift 扩展。不复刻 Excel 样式、合并单元格外观、图表或计算引擎。
+
+## 验收
+
+`npm run check` 包含单元、组件、DOM、进程与协议集成测试。`pairing_test.go` 用同批虚构资料覆盖 6×6 文件角色、引用和原件字节，不能代替实际视觉验收。实机还需检查两栏同时打开同一格式、缩放滚动、跨页/跨表回跳、文件换版提示和并发冲突草稿；发布前单独按[真人 E2E](e2e.md)核验。交叉编译不等于在目标系统上运行。

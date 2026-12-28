@@ -24,7 +24,13 @@ export function scrollToText(viewer, root, mark, onlyIfOutside = false) {
   if (!range) return;
   const bounds = range.getBoundingClientRect();
   const viewport = viewer.getBoundingClientRect();
-  if (onlyIfOutside && bounds.top >= viewport.top && bounds.bottom <= viewport.bottom) return;
+  const scroller = range.startContainer.parentElement.closest('.tableScroll, pre') || viewer;
+  const box = scroller.getBoundingClientRect();
+  if (bounds.left < box.left || bounds.right > box.right) {
+    scroller.scrollLeft += bounds.left - box.left - Math.max(16, (box.width - bounds.width) / 2);
+  }
+  const header = viewer.querySelector('.spreadsheet thead')?.getBoundingClientRect().height || 0;
+  if (onlyIfOutside && bounds.top >= viewport.top + header && bounds.bottom <= viewport.bottom) return;
   viewer.scrollTop += bounds.top - viewport.top - (onlyIfOutside ? 80 : 100);
 }
 

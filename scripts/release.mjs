@@ -10,6 +10,7 @@ const stage = mkdtempSync(join('bin', '.build-'));
 const artifacts = [];
 const docs = [
   'README.md',
+  'docs/cover.png',
   'docs/agent-setup.md',
   'docs/privacy.md',
   'docs/implementation-plan.md',

@@ -1,10 +1,12 @@
 # 对拍 DoubleCheck
 
+![对拍 DoubleCheck 界面：左侧为 AI 交付物及高亮标注，右侧为原始材料与图像框选](docs/cover.png)
+
 把 AI 写的交付物和它依据的原始材料放在一起核对。左侧是只读的 AI 交付物，右侧是只读的原件；看到需要核实的地方，直接划选文字、框出页面或图片、拖选 Excel 单元格，就能留下批注和引用证据。支持 Markdown、PDF（含扫描件）、图片、Word 和 Excel，原件不会被修改。
 
 日常使用都在支持 MCP 的 Agent 里完成：把材料交给 Agent，让它分析、生成交付物，再用 DoubleCheck 打开或标注即可。不需要自己打开终端或输入命令。
 
-[隐私与数据边界](docs/privacy.md) · [Agent README / 安装说明](docs/agent-setup.md) · [实现与边界](docs/implementation-plan.md) · [Agent Skill](.agents/skills/doublecheck/SKILL.md) · [真人 E2E](docs/e2e.md) · [历史决策](docs/decisions.md)
+[隐私与数据边界](docs/privacy.md) · [Agent README / 安装说明](docs/agent-setup.md)
 
 ## 复制这一句给 Agent，自动安装
 
@@ -28,4 +30,4 @@ Agent 会自己识别 Windows、macOS 或 Linux 和 CPU 架构，下载对应程
 
 ## 维护与开发
 
-面向维护者的源码构建、跨平台发布、测试、协议和边界说明见 [Agent README](docs/agent-setup.md) 与 [实现与边界](docs/implementation-plan.md)。当前发布版本为 `v0.2.4`。
+面向维护者的源码构建、跨平台发布、测试和协议说明见 [Agent README](docs/agent-setup.md)。当前发布版本为 `v0.2.4`。

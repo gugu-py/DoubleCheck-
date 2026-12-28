@@ -1,72 +1,74 @@
 package main
 
 import (
+	"archive/zip"
 	"bytes"
 	"net/http/httptest"
-	"os"
-	"path/filepath"
 	"testing"
 )
 
-// Protocol matrix, not a visual verdict: the same bytes may legitimately
-// occupy both panes. Exercise every pair, including distinct scanned PDFs.
+// These are minimal inputs for the transport/type checks, not render fixtures.
+// Reader tests exercise the format libraries separately.
 func TestPairings(t *testing.T) {
 	s := testServer(t)
-	regions := [][]float64{{.1, .2, .5, .3}}
-	samples := []struct {
-		pattern string
-		anchor  Anchor
-	}{
-		{"*.md", Anchor{Kind: "text", Quote: "代客泊车"}},
-		{"hotel*.pdf", Anchor{Kind: "pdf", Page: 1, Boxes: regions}},
-		{"transport*.pdf", Anchor{Kind: "pdf", Page: 2, Boxes: regions}},
-		{"*.jpg", Anchor{Kind: "image", Boxes: regions}},
-		{"*.docx", Anchor{Kind: "text", Quote: "30 calendar days"}},
-		{"*.xlsx", Anchor{Kind: "cells", Sheet: "Claims Ledger", Range: "B9:I11"}},
+	office := func(part string) []byte {
+		var out bytes.Buffer
+		z := zip.NewWriter(&out)
+		if _, err := z.Create(part); err != nil {
+			t.Fatal(err)
+		}
+		if err := z.Close(); err != nil {
+			t.Fatal(err)
+		}
+		return out.Bytes()
 	}
-	var locs []Location
-	originals := map[string][]byte{}
-	for _, item := range samples {
-		files, err := filepath.Glob(filepath.Join("experiment", "src", "samples", item.pattern))
-		if err != nil || len(files) != 1 {
-			t.Fatal(item.pattern, err)
-		}
-		data, err := os.ReadFile(files[0])
-		if err != nil {
-			t.Fatal(err)
-		}
-		file := filepath.Base(files[0])
-		originals[file] = data
-		if err = s.workspace.WriteFile(file, data, 0600); err != nil {
-			t.Fatal(err)
-		}
-		locs = append(locs, Location{File: file, Role: "deliverable", Anchor: item.anchor})
+	box := [][]float64{{.1, .2, .5, .3}}
+	samples := []struct {
+		file   string
+		data   []byte
+		anchor Anchor
+	}{
+		{"note.md", []byte("note"), Anchor{Kind: "text", Quote: "note"}},
+		{"text.pdf", []byte("%PDF-1.4\n%text"), Anchor{Kind: "pdf", Page: 1, Boxes: box, Quote: "text"}},
+		{"area.pdf", []byte("%PDF-1.4\n%area"), Anchor{Kind: "pdf", Page: 2, Boxes: box}},
+		{"image.jpg", []byte{0xff, 0xd8, 0xff, 0xd9}, Anchor{Kind: "image", Boxes: box}},
+		{"word.docx", office("word/document.xml"), Anchor{Kind: "text", End: 1}},
+		{"book.xlsx", office("xl/workbook.xml"), Anchor{Kind: "cells", Sheet: "Sheet1", Range: "B9:I11"}},
 	}
 	var batch Changes
-	for _, left := range locs {
-		for _, right := range locs {
-			right.Role = "source"
-			batch.Annotations = append(batch.Annotations, Edit{Location: left, Reference: &right})
+	for _, left := range samples {
+		if err := s.workspace.WriteFile(left.file, left.data, 0600); err != nil {
+			t.Fatal(err)
+		}
+		for _, right := range samples {
+			batch.Annotations = append(batch.Annotations, Edit{
+				Location:  Location{File: left.file, Role: "deliverable", Anchor: left.anchor},
+				Reference: &Location{File: right.file, Role: "source", Anchor: right.anchor},
+			})
 		}
 	}
 	p, _, err := s.workspace.write(batch, "ai")
 	if err != nil {
 		t.Fatal(err)
 	}
-	if len(p.Documents) != 12 {
-		t.Fatal("file role lost")
+	if len(p.Documents) != 12 || len(p.Annotations) != 36 {
+		t.Fatal("file role or pairing lost")
 	}
 	handler := s.handler()
-	for _, d := range p.Documents {
-		q, err := s.read(Filter{File: d.File, Author: "ai"})
+	for _, item := range samples {
+		q, err := s.read(Filter{File: item.file, Author: "ai"})
 		if err != nil || len(q.Annotations) != 11 {
 			t.Fatal("filtered pair count", len(q.Annotations), err)
 		}
-		req := httptest.NewRequest("GET", s.url()+"file/"+d.Hash, nil)
+		hash, err := s.workspace.fingerprint(item.file)
+		if err != nil {
+			t.Fatal(err)
+		}
+		req := httptest.NewRequest("GET", s.url()+"file/"+hash, nil)
 		rec := httptest.NewRecorder()
 		handler.ServeHTTP(rec, req)
-		if rec.Code != 200 || !bytes.Equal(rec.Body.Bytes(), originals[d.File]) {
-			t.Fatal("wrong file bytes", d.File)
+		if rec.Code != 200 || !bytes.Equal(rec.Body.Bytes(), item.data) {
+			t.Fatal("wrong file bytes", item.file)
 		}
 	}
 }

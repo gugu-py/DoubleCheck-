@@ -17,7 +17,7 @@ func testServer(t *testing.T) *server {
 		t.Fatal(err)
 	}
 	t.Cleanup(func() { r.Close() })
-	return &server{origin: "http://127.0.0.1:6000", prefix: "/p/secret/", workspace: &workspace{r}}
+	return &server{origin: "http://127.0.0.1:6000", prefix: "/p/secret/", workspace: &workspace{Root: r}}
 }
 func put(t *testing.T, w *workspace, file, text string) {
 	t.Helper()
@@ -51,7 +51,8 @@ func TestOriginAndPreviewIsolation(t *testing.T) {
 	}
 	s.workspace = nil
 	s.prefix = "/d/preview/"
-	s.markdown = "# Report"
+	s.filename = "report.md"
+	s.markdown = []byte("# Report")
 	handler = s.handler()
 	for _, tc := range []struct {
 		path   string
@@ -74,13 +75,18 @@ func TestProjectLockAndAtomicity(t *testing.T) {
 		t.Fatal(err)
 	}
 	defer other.Close()
-	second := &workspace{other}
+	second := &workspace{Root: other}
 	aborted := errors.New("cancel")
 	_, err = w.update(0, func(*Project) error {
 		if _, _, err := second.write(claim, "ai"); !errors.Is(err, errBusy) {
 			t.Fatalf("writer not excluded: %v", err)
 		}
 		return aborted
+	}, func() error {
+		if _, _, err := second.write(claim, "ai"); !errors.Is(err, errBusy) {
+			t.Fatalf("lock released before rollback: %v", err)
+		}
+		return nil
 	})
 	if !errors.Is(err, aborted) {
 		t.Fatal(err)

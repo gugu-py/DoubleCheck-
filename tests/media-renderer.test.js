@@ -1,7 +1,6 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import { register } from 'node:module';
-import { readFile } from 'node:fs/promises';
 import { setTimeout as wait } from 'node:timers/promises';
 import { JSDOM } from 'jsdom';
 import { imageBox, textBoxes } from '../web/renderers/media.js';
@@ -100,10 +99,22 @@ test('Annotorious: independent panes, zoomed jump, add, select and cancel withou
   assert.equal(svg.querySelectorAll('[data-id]').length, 0);
 });
 
+// Two blank physical pages, with no text layer, for deterministic PDF.js tests.
+function blankPDF() {
+  let pdf = '%PDF-1.4\n';
+  const page = '/Type /Page /Parent 2 0 R /MediaBox [0 0 612 792] /Resources << >>';
+  const offsets = ['/Type /Catalog /Pages 2 0 R', '/Type /Pages /Kids [3 0 R 4 0 R] /Count 2', page, page].map((body, i) => {
+    const offset = pdf.length;
+    pdf += `${i+1} 0 obj\n<< ${body} >>\nendobj\n`;
+    return String(offset).padStart(10, '0') + ' 00000 n \n';
+  });
+  return pdf + `xref\n0 5\n0000000000 65535 f \n${offsets.join('')}trailer\n<< /Size 5 /Root 1 0 R >>\nstartxref\n${pdf.length}\n%%EOF`;
+}
+
 test('PDF.js: two documents, reverse drag, text selection, click, jump and independent teardown', async t => {
   const { mount } = await import('../web/renderers/pdf.js');
   const { WorkerMessageHandler } = await import('pdfjs-dist/legacy/build/pdf.worker.mjs');
-  const bytes = await readFile(new URL('../demo/annual.pdf', import.meta.url));
+  const bytes = blankPDF();
   t.mock.method(globalThis, 'fetch', async () => new Response(bytes));
   // Run the real PDF.js parser over local message channels; jsdom has no
   // browser workers, layout or canvas. This does not exercise CSP or paint pixels.
@@ -123,7 +134,7 @@ test('PDF.js: two documents, reverse drag, text selection, click, jump and indep
   const a = pane(t), b = pane(t);
   const [left, right] = await Promise.all([mount(a), mount(b)]);
   assert.equal(ports.size, 2);
-  // The demo is a scan. Exercise text extraction on each independent document
+  // Exercise text extraction on each independent document
   // before closing one of them, including the no-match and clear paths.
   const status = ctx => ctx.root.querySelector('output').textContent;
   left.find('payment', 1);

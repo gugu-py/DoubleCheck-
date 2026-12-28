@@ -1,6 +1,6 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import { readFile } from 'node:fs/promises';
+import { utils, write } from 'xlsx';
 import { findSources, indexSources } from '../web/project/source-search.js';
 
 const doc = file => ({ file, role: 'source', hash: file, status: 'ok' });
@@ -17,13 +17,15 @@ test('source finder includes both reference directions, never standalone deliver
 });
 
 test('sparse workbook matches jump to original addresses, page results deduplicate, failed sources are isolated', async t => {
-  const xlsx = await readFile('experiment/src/samples/claims_ledger_trip_TRIP-2026-031.xlsx');
+  const book = utils.book_new();
+  utils.book_append_sheet(book, { '!ref': 'A1:I11', I11: { t: 'n', v: 800.36 } }, 'Ledger');
+  const xlsx = write(book, { type: 'buffer', bookType: 'xlsx' });
   t.mock.method(globalThis, 'fetch', async url => url.includes('missing') ? new Response(null, { status: 404 }) : new Response(xlsx));
   const sources = [doc('missing.md'), doc('ledger.xlsx'), doc('hotel.pdf')];
   const pages = async function* () { yield { page: 2, text: 'test.test.' }; };
   const index = await Array.fromAsync(indexSources(sources, new AbortController().signal, pages));
   assert.equal(index[0].failed, true);
   const hits = query => findSources(sources, [], index, query).map(h => h.target.anchor);
-  assert.deepEqual(hits('800.36'), [{ kind: 'cells', sheet: 'Claims Ledger', range: 'I11' }]);
+  assert.deepEqual(hits('800.36'), [{ kind: 'cells', sheet: 'Ledger', range: 'I11' }]);
   assert.deepEqual(hits('test.'), [{ kind: 'page', page: 2 }]);
 });

@@ -29,7 +29,8 @@
   let data = $state.raw(null), current = $state.raw({}), jumps = $state.raw({});
   let panel = $state(false), active = $state(null), busy = $state(false);
   let draft = $state.raw(null), original = $state.raw(null);
-  let notice = $state(''), offline = $state(''), importer, timer, reading;
+  let notice = $state(''), offline = $state(''), importer = $state(), timer, reading;
+  const single = $derived(data?.single ?? false);
   const annotations = $derived(data?.annotations ?? []);
   const conflict = $derived(original && JSON.stringify(original) !==
     JSON.stringify(annotations.find(n => n.id === original.id)));
@@ -107,7 +108,7 @@
     jumps = { ...jumps, [doc.role]: id ? { id, anchor } : null };
   }
   function searchKey(e) {
-    if (!data || e.isComposing || !(e.ctrlKey || e.metaKey) || e.key.toLowerCase() !== 'k') return;
+    if (single || !data || e.isComposing || !(e.ctrlKey || e.metaKey) || e.key.toLowerCase() !== 'k') return;
     e.preventDefault();
     if (!document.querySelector('dialog[open]')) finder.show();
   }
@@ -180,13 +181,14 @@
     <button title={dark ? '切换到浅色模式' : '切换到深色模式'} onclick={() => dark = !dark}>
       {#if dark}<Sun />{:else}<Moon />{/if}
     </button>
-    <button disabled={!data || busy} onclick={() => importer.show()}><FilePlus2 />导入原件</button>
+    {#if single}<small>单文件 · 标注仅保留到进程退出</small>
+    {:else}<button disabled={!data || busy} onclick={() => importer.show()}><FilePlus2 />导入原件</button>{/if}
     <button aria-pressed={panel} disabled={!data} onclick={togglePanel}><Highlighter />标注 {annotations.length}</button>
   </header>
   {#if offline}<div class="offline error" role="alert">同步失败：{offline}。正在重试…</div>{/if}
   {#if data}
-    <main class={['grow', { panel }]} style:--left={`${ratio}fr`} style:--right={`${100-ratio}fr`}>
-      {#each Object.keys(roles) as role}
+    <main class={['grow', { panel, single }]} style:--left={`${ratio}fr`} style:--right={`${100-ratio}fr`}>
+      {#each single ? ['deliverable'] : Object.keys(roles) as role}
         {#if role === 'source'}<Splitter bind:ratio />{/if}
         <Pane {role} docs={data.documents.filter(d => d.role === role)} doc={current[role]} {choose}
           showImport={() => importer.show()} search={() => finder.show()} {notes} active={hovered ?? active}
@@ -198,13 +200,15 @@
       {/if}
     </main>
     {#if draft}
-      <Composer {draft} {busy} {conflict} {unavailable} {save} {cancel}
+      <Composer {single} {draft} {busy} {conflict} {unavailable} {save} {cancel}
         unlink={() => draft = { ...draft, reference: undefined }} jump={() => select(preview)} />
     {/if}
   {:else if !offline}
     <div class="empty">正在打开工作区…</div>
   {/if}
-  <Import bind:this={importer} {busy} submit={importSource} />
-  {#if data}<SourceSearch bind:this={finder} documents={data.documents} notes={annotations} {pick} />{/if}
+  {#if !single}
+    <Import bind:this={importer} {busy} submit={importSource} />
+    {#if data}<SourceSearch bind:this={finder} documents={data.documents} notes={annotations} {pick} />{/if}
+  {/if}
   {#if notice}<div class="notice" role="status">{notice}</div>{/if}
 </div>

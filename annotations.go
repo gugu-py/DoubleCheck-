@@ -114,7 +114,7 @@ func (p *Project) register(file, role, hash string) {
 }
 
 // Hash each file only once within a batch (many citations can share it).
-func (p *Project) apply(w *workspace, change Changes, author string) ([]string, error) {
+func (p *Project) apply(fingerprint func(string) (string, error), change Changes, author string) ([]string, error) {
 	if len(change.Annotations)+len(change.Delete) == 0 {
 		return nil, errors.New("empty annotation batch")
 	}
@@ -126,7 +126,7 @@ func (p *Project) apply(w *workspace, change Changes, author string) ([]string, 
 		hash := hashes[loc.File]
 		if hash == "" {
 			var err error
-			hash, err = w.fingerprint(loc.File)
+			hash, err = fingerprint(loc.File)
 			if err != nil {
 				return err
 			}
@@ -135,11 +135,18 @@ func (p *Project) apply(w *workspace, change Changes, author string) ([]string, 
 		if loc.Hash != "" && loc.Hash != hash {
 			return fmt.Errorf("%w: %s content changed", errConflict, loc.File)
 		}
-		if author == "human" && (loc.Hash == "" || !slices.ContainsFunc(p.Documents, func(d Document) bool { return d.Hash == hash && d.Role == loc.Role && d.File == loc.File })) {
-			return errors.New("select a registered file first")
+		if author == "human" {
+			// A renamed copy still has the same registered identity. Never let
+			// an annotation create a new document or assign a new role.
+			if loc.Hash == "" || !slices.ContainsFunc(p.Documents, func(d Document) bool {
+				return d.Hash == hash && d.Role == loc.Role && mediaType(d.File) == mediaType(loc.File)
+			}) {
+				return errors.New("select a registered file first")
+			}
+		} else {
+			p.register(loc.File, loc.Role, hash)
 		}
 		loc.Hash = hash
-		p.register(loc.File, loc.Role, hash)
 		return nil
 	}
 	index := map[string]int{}

@@ -72,7 +72,9 @@
   --panes: minmax(0, var(--left)) 1px minmax(0, var(--right));
   display: grid; grid-template-columns: var(--panes); grid-template-rows: minmax(0, 1fr);
 }
+.workspace > main.single { --panes: minmax(0, 1fr); }
 .workspace > main.panel { grid-template-columns: var(--panes) clamp(276px, 22vw, 360px); }
+.workspace > header small { color: var(--muted); font-size: 12px; }
 .workspace .offline { text-align: center; padding: 6px; background: var(--wash); overflow-wrap: anywhere; }
 .workspace .notice { position: fixed; inset: 60px auto auto 50%; transform: translateX(-50%); pointer-events: none; z-index: 5;
   background: var(--ink); color: var(--paper); max-height: 5em; overflow: hidden; font-size: 13px; border-radius: 8px; padding: 9px 16px; max-width: 90vw; width: max-content; overflow-wrap: anywhere; }
@@ -86,4 +88,7 @@
   .workspace > header strong span, .workspace .revision svg { display: none; }
   .workspace > main, .workspace > main.panel { grid-template-columns: 100%; grid-template-rows: 45fr 55fr; }
   .workspace > main.panel { grid-template-rows: 45fr 55fr min(22dvh, 180px); }
+  .workspace > main.single { grid-template-rows: minmax(0, 1fr); }
+  .workspace > main.single.panel { grid-template-rows: minmax(0, 1fr) min(28dvh, 230px); }
+  .workspace:has(main.single) .revision {display:none;}
 }

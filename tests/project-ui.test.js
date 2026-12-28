@@ -181,6 +181,21 @@ test('source search opens by button and shortcut and jumps without creating an a
   assert.equal(posts.length, 0);
 });
 
+test('single-file CLI shares the viewer, without source, importer or reference controls', async t => {
+  const { data, w, first, get } = await workspace(t);
+  data.single = true;
+  data.documents = [data.documents[0]];
+  data.revision++;
+  w.dispatchEvent(new w.Event('focus'));
+  await flush();
+  assert.equal(get('.renderer').ctx, first);
+  assert.equal(get('.source,dialog,input[type=range]'), null);
+  first.add(quote);
+  await flush();
+  assert.ok(get('textarea'));
+  assert.doesNotMatch(get('.composer').textContent, /原件/);
+});
+
 test('workspace import and explicit confirmation before sending external bytes', async t => {
   const { w, data, click, get, posts } = await workspace(t);
   w.post = () => Response.json({ ...data, imported: 'a.md' });

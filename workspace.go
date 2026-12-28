@@ -105,6 +105,43 @@ func (w *workspace) fingerprint(file string) (string, error) {
 	defer f.Close()
 	return inspect(file, f, info.Size())
 }
+func (w *workspace) alias(d Document) string {
+	d.Status = ""
+	v, _ := w.aliases.Load(d)
+	file, _ := v.(string)
+	return file
+}
+
+// Read once on the hot path; never serve bytes based only on cached metadata.
+func (w *workspace) content(d Document) ([]byte, bool) {
+	read := func(file string) []byte {
+		if file == "" {
+			return nil
+		}
+		info, err := w.Lstat(file)
+		if err != nil || !info.Mode().IsRegular() || info.Size() > maxFile {
+			return nil
+		}
+		f, err := w.Open(file)
+		if err != nil {
+			return nil
+		}
+		defer f.Close()
+		data, err := io.ReadAll(io.LimitReader(f, maxFile+1))
+		if err != nil || len(data) > maxFile || fmt.Sprintf("sha256:%x", sha256.Sum256(data)) != d.Hash {
+			return nil
+		}
+		return data
+	}
+	if b := read(d.File); b != nil {
+		return b, true
+	}
+	if b := read(w.alias(d)); b != nil {
+		return b, true
+	}
+	b := read(w.match(d.Hash, d.File))
+	return b, b != nil
+}
 func (w *workspace) match(hash, name string) string {
 	for _, file := range w.files() {
 		if mediaType(file) == mediaType(name) {
@@ -137,6 +174,9 @@ func (w *workspace) resolve(p *Project) {
 	}
 	for _, d := range p.Documents {
 		check(d.File)
+		if alias := w.alias(d); alias != "" {
+			check(alias)
+		}
 	}
 	missing := map[string]bool{}
 	for _, d := range p.Documents {
@@ -155,10 +195,19 @@ func (w *workspace) resolve(p *Project) {
 	seen := map[Document]bool{}
 	docs := p.Documents[:0]
 	for _, d := range p.Documents {
+		registered := d
+		if alias := w.alias(d); alias != "" && errors.Is(checked[d.File], fs.ErrNotExist) {
+			d.File = alias
+		}
 		if other := paths[identity{d.Hash, mediaType(d.File)}]; other != "" {
 			d.Status = "ok"
 			if hashes[d.File] != d.Hash {
 				d.File = other
+			}
+			if d.File != registered.File {
+				w.aliases.Store(registered, d.File)
+			} else {
+				w.aliases.Delete(registered)
 			}
 			current[d.Role+d.Hash] = d.File
 		} else if errors.Is(checked[d.File], fs.ErrNotExist) {

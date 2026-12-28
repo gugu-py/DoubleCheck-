@@ -12,6 +12,7 @@ import (
 	"net/http"
 	"os"
 	"os/exec"
+	"path/filepath"
 	"runtime"
 	"sync"
 	"time"
@@ -19,7 +20,7 @@ import (
 	"github.com/modelcontextprotocol/go-sdk/mcp"
 )
 
-//go:embed dist
+//go:embed dist/workspace.html dist/licenses.md
 var ui embed.FS
 
 var version = "dev"
@@ -29,8 +30,9 @@ type server struct {
 	workspace      *workspace
 	open           bool
 	launch         sync.Once
-	// Standalone CLI preview is separate from project mode. No MCP archive.
-	markdown string
+	// CLI receives one snapshot, never an authorized parent directory.
+	filename string
+	markdown []byte
 }
 
 func (s *server) url() string { return s.origin + s.prefix }
@@ -63,13 +65,11 @@ func main() {
 	licenses := flag.Bool("licenses", false, "print bundled browser dependency licenses")
 	flag.Parse()
 	if *licenses {
-		for _, name := range []string{"dist/production-licenses.md", "dist/workspace-licenses.md"} {
-			text, err := ui.ReadFile(name)
-			if err != nil {
-				log.Fatal(err)
-			}
-			fmt.Println(string(text))
+		text, err := ui.ReadFile("dist/licenses.md")
+		if err != nil {
+			log.Fatal(err)
 		}
+		fmt.Print(string(text))
 		return
 	}
 	if *showVersion {
@@ -89,8 +89,11 @@ func main() {
 		if err != nil {
 			log.Fatal(err)
 		}
-		s.prefix = "/d/" + rand.Text() + "/"
-		s.markdown = string(data)
+		s.filename = filepath.Base(flag.Arg(0))
+		if mediaType(s.filename) != formats[".md"] {
+			s.filename += ".md"
+		}
+		s.markdown = data
 	} else {
 		if *root == "" {
 			log.Fatal("set -root DIR to authorize a project workspace")
@@ -100,7 +103,7 @@ func main() {
 			log.Fatal(err)
 		}
 		defer dir.Close()
-		s.workspace = &workspace{dir}
+		s.workspace = &workspace{Root: dir}
 	}
 	srv := http.Server{Handler: s.handler(), ReadTimeout: 60 * time.Second, ReadHeaderTimeout: 5 * time.Second}
 	go func() {

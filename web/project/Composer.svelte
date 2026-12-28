@@ -3,7 +3,7 @@
   import { Link2, X } from '@lucide/svelte';
   import { basename, locationOf, roles } from './model.js';
 
-  let { draft, busy, conflict, unavailable, save, cancel, unlink, jump } = $props();
+  let { single, draft, busy, conflict, unavailable, save, cancel, unlink, jump } = $props();
   let field;
   let comment = $state('');
   let disabled = $derived(busy || unavailable);
@@ -29,11 +29,11 @@
 <div class="composer">
   <div class="row endpoints">
     {@render chip(draft)}
-    <Link2 size={16} />
+    {#if !single}<Link2 size={16} />{/if}
     {#if draft.reference}
       {@render chip(draft.reference)}
       <button title="移除引用" disabled={busy} onclick={unlink}><X /></button>
-    {:else}
+    {:else if !single}
       <span>在{draft.role === 'source' ? '交付物' : '原件'}中再选一处即可引用</span>
     {/if}
   </div>

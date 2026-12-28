@@ -1,13 +1,25 @@
-import { svelte } from "@sveltejs/vite-plugin-svelte";
-import { viteSingleFile } from "vite-plugin-singlefile";
-export default ({ mode }) => ({
-  root: "web",
-  // Keep chunks through Vite's license pass. bundle.js removes the inlined copies.
-  plugins: [svelte(), viteSingleFile({ deleteInlinedFiles: false })],
+import { readFileSync } from 'node:fs';
+import { svelte } from '@sveltejs/vite-plugin-svelte';
+import { viteSingleFile } from 'vite-plugin-singlefile';
+
+export default {
+  root: 'web',
+  plugins: [svelte(), viteSingleFile({ deleteInlinedFiles: false }), {
+    name: 'reader-bundle', enforce: 'post',
+    // Vite needs the chunks for license discovery before we discard them.
+    generateBundle: { order: 'post', handler(_, bundle) {
+      if (bundle['workspace.html'].source.includes('<script type="module" crossorigin src=')) this.error('Reader script was not inlined');
+      for (const file of Object.keys(bundle)) {
+        if (/\.(js|css)$/.test(file)) delete bundle[file];
+      }
+      for (const file of ['web/annotorious-LICENSE', 'node_modules/@panzoom/panzoom/MIT-License.txt', 'node_modules/ag-grid-community/LICENSE.txt']) {
+        bundle['licenses.md'].source += `\n## ${file}\n\n${readFileSync(file, 'utf8')}\n`;
+      }
+    } },
+  }],
   build: {
-    outDir: "../dist",
-    emptyOutDir: mode !== 'workspace',
-    license: { fileName: `${mode}-licenses.md` },
-    rollupOptions: mode === 'workspace' ? { input: 'web/workspace.html' } : {},
+    outDir: '../dist', emptyOutDir: true,
+    license: { fileName: 'licenses.md' },
+    rollupOptions: { input: 'web/workspace.html' },
   },
-});
+};

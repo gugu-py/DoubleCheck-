@@ -10,6 +10,7 @@ import (
 	"io/fs"
 	"os"
 	"strings"
+	"sync"
 )
 
 const projectFile = ".dcheck"
@@ -33,7 +34,10 @@ type Document struct {
 	Status string `json:"status,omitempty"`
 }
 
-type workspace struct{ *os.Root }
+type workspace struct {
+	*os.Root
+	aliases sync.Map // Document -> last path confirmed by digest, never a trust decision
+}
 
 func decodeJSON(r io.Reader, v any) error {
 	d := json.NewDecoder(r)
@@ -126,7 +130,7 @@ func (w *workspace) save(p *Project) error {
 
 // The stable sidecar protects read-check-modify-rename across independent
 // processes. CAS also rejects edits drafted *before* another writer committed.
-func (w *workspace) update(revision int, mutate func(*Project) error) (*Project, error) {
+func (w *workspace) update(revision int, mutate func(*Project) error, rollback func() error) (*Project, error) {
 	const sidecar = projectFile + ".lock"
 	if info, err := w.Lstat(sidecar); err == nil && !info.Mode().IsRegular() {
 		return nil, errors.New("invalid lock file")
@@ -146,11 +150,15 @@ func (w *workspace) update(revision int, mutate func(*Project) error) (*Project,
 	if p.Revision != revision {
 		return nil, fmt.Errorf("%w: current revision %d", errConflict, p.Revision)
 	}
-	if err = mutate(p); err != nil {
-		return nil, err
+	if err = mutate(p); err == nil {
+		p.Revision++
+		err = w.save(p)
 	}
-	p.Revision++
-	if err = w.save(p); err != nil {
+	if err != nil {
+		// Undo external side effects before another writer can acquire the lock.
+		if rollback != nil {
+			err = errors.Join(err, rollback())
+		}
 		return nil, err
 	}
 	return p, nil
@@ -159,20 +167,17 @@ func (w *workspace) update(revision int, mutate func(*Project) error) (*Project,
 func (w *workspace) write(change Changes, author string) (*Project, []string, error) {
 	var ids []string
 	p, err := w.update(change.Revision, func(p *Project) error {
-		if author == "human" {
-			w.resolve(p)
-		}
 		var err error
-		ids, err = p.apply(w, change, author)
+		ids, err = p.apply(w.fingerprint, change, author)
 		return err
-	})
+	}, nil)
 	return p, ids, err
 }
 
 // The browser supplies a basename and bytes only after copy confirmation.
 // Never open a client-provided absolute path, and never replace an existing file.
 func (w *workspace) importSource(rev int, file string, data []byte) (*Project, string, error) {
-	var created string
+	var created os.FileInfo
 	p, err := w.update(rev, func(p *Project) error {
 		var hash string
 		var err error
@@ -193,8 +198,13 @@ func (w *workspace) importSource(rev int, file string, data []byte) (*Project, s
 				if e != nil {
 					return e
 				}
-				created = file
-				_, err = f.Write(data)
+				created, err = f.Stat()
+				if err == nil {
+					_, err = f.Write(data)
+				}
+				if err == nil {
+					err = f.Sync()
+				}
 				if closeErr := f.Close(); err == nil {
 					err = closeErr
 				}
@@ -205,9 +215,15 @@ func (w *workspace) importSource(rev int, file string, data []byte) (*Project, s
 		}
 		p.register(file, "source", hash)
 		return nil
+	}, func() error {
+		if created == nil {
+			return nil
+		}
+		info, err := w.Lstat(file)
+		if err != nil || !os.SameFile(info, created) {
+			return err
+		}
+		return w.Remove(file)
 	})
-	if err != nil && created != "" {
-		w.Remove(created)
-	}
 	return p, file, err
 }

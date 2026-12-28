@@ -1,8 +1,7 @@
-import { getDocument, PDFWorker, AnnotationMode, AnnotationEditorType } from 'pdfjs-dist/legacy/build/pdf.mjs';
+import { AnnotationMode, AnnotationEditorType } from 'pdfjs-dist/legacy/build/pdf.mjs';
 import { EventBus, PDFViewer, PDFFindController, PDFLinkService, FindState } from 'pdfjs-dist/legacy/web/pdf_viewer.mjs';
-import workerSource from 'pdfjs-dist/legacy/build/pdf.worker.min.mjs?raw';
+import { openPDF } from './pdf-index.js';
 import 'pdfjs-dist/legacy/web/pdf_viewer.css';
-import { EmbeddedPDFData } from './pdf-assets.js';
 import { center, ink, point, rectangle, textBoxes } from './media.js';
 import './media.css';
 
@@ -22,46 +21,27 @@ export async function mount(ctx) {
   container.append(pages);
   root.append(container);
 
-  // Each pane owns a port. GlobalWorkerOptions.workerPort would couple the
-  // lifetime of one viewer to document changes in the other pane.
-  const url = URL.createObjectURL(new Blob([workerSource], { type: 'text/javascript' }));
   const lifetime = new AbortController();
   const stop = lifetime.signal;
   const eventBus = new EventBus();
   const linkService = new PDFLinkService({ eventBus });
   linkService.externalLinkEnabled = false;
   const findController = new PDFFindController({ eventBus, linkService });
-  let port, worker, task, viewer, observer;
-  const failure = Promise.withResolvers();
+  let pdf, viewer, observer;
   async function dispose() {
     signal.removeEventListener('abort', dispose);
-    if (signal.aborted) failure.reject(signal.reason);
     lifetime.abort();
     observer?.disconnect();
     viewer?.setDocument(null);
     linkService.setDocument(null);
     viewer?.l10n.destroy();
     container.remove();
-    URL.revokeObjectURL(url);
-    try {
-      await task?.destroy();
-    } catch (error) {
-      console.warn('PDF 清理失败', error);
-    } finally {
-      worker?.destroy();
-      port?.terminate();
-    }
+    await pdf?.close();
   }
   signal.addEventListener('abort', dispose, { once: true });
   try {
-    port = new Worker(url, { type: 'module' });
-    port.addEventListener('error', () => failure.reject(new Error('PDF 工作线程启动失败')), { signal: stop });
-    worker = new PDFWorker({ port });
-    task = getDocument({
-      data, worker, BinaryDataFactory: EmbeddedPDFData, useWorkerFetch: false,
-      isEvalSupported: false, enableXfa: false,
-    });
-    const doc = await Promise.race([task.promise, failure.promise]);
+    pdf = openPDF(data, stop);
+    const doc = await pdf.ready;
     if (stop.aborted) return;
     // Render the page and selectable text only. No action/link/form layer,
     // scripting manager, automatic URL detection or embedded PDF editors.
@@ -76,7 +56,7 @@ export async function mount(ctx) {
     eventBus.on('pagesinit', ready.resolve, { once: true });
     viewer.setDocument(doc);
     viewer.pagesPromise.catch(ready.reject);
-    await Promise.race([ready.promise, failure.promise]);
+    await pdf.wait(ready.promise);
     if (stop.aborted) return;
 
     // PDF.js creates this with the same ID in every viewer. It retains a

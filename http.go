@@ -1,14 +1,14 @@
 package main
 
 import (
-	"bytes"
+	"crypto/sha256"
 	"encoding/json"
 	"errors"
 	"fmt"
 	"hash/fnv"
 	"io"
-	"io/fs"
 	"net/http"
+	"slices"
 	"strconv"
 	"strings"
 	"sync"
@@ -30,13 +30,8 @@ func reject(w http.ResponseWriter, err error) {
 }
 func (s *server) handler() http.Handler {
 	mux := http.NewServeMux()
-	assets, _ := fs.Sub(ui, "dist")
 	mux.HandleFunc("GET "+s.prefix+"{$}", func(w http.ResponseWriter, r *http.Request) {
-		file := "workspace.html"
-		if s.workspace == nil {
-			file = "index.html"
-		}
-		http.ServeFileFS(w, r, assets, file)
+		http.ServeFileFS(w, r, ui, "dist/workspace.html")
 	})
 	if s.workspace == nil {
 		s.preview(mux)
@@ -44,9 +39,17 @@ func (s *server) handler() http.Handler {
 		mux.HandleFunc("GET "+s.prefix+"files", func(w http.ResponseWriter, r *http.Request) {
 			respond(w, map[string][]string{"files": s.workspace.files()})
 		})
-		mux.HandleFunc("GET "+s.prefix+"{item}", s.get)
+		mux.HandleFunc("GET "+s.prefix+"data", s.get)
+		mux.HandleFunc("GET "+s.prefix+"revision", s.get)
 		mux.HandleFunc("GET "+s.prefix+"file/{hash}", s.get)
-		mux.HandleFunc("POST "+s.prefix+"{item}", s.post)
+		mux.HandleFunc("POST "+s.prefix+"annotations", annotationHandler(func(w http.ResponseWriter, c Changes) error {
+			p, _, err := s.workspace.write(c, "human")
+			if err == nil {
+				s.data(w, p, "")
+			}
+			return err
+		}))
+		mux.HandleFunc("POST "+s.prefix+"import", s.importSource)
 	}
 	return http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 		if "http://"+r.Host != s.origin || r.Method == "POST" && r.Header.Get("Origin") != s.origin {
@@ -61,24 +64,30 @@ func (s *server) handler() http.Handler {
 	})
 }
 
-// Cheap polling hint only. Integrity decisions always use a byte digest.
-func (s *server) stamp(p *Project) string {
+// Watch both registered names and paths found by digest. A stamp is only a
+// polling hint: serving bytes or attaching a note still verifies the digest.
+func (s *server) stamp(docs []Document) string {
 	h := fnv.New64a()
-	for _, d := range p.Documents {
-		if st, err := s.workspace.Lstat(d.File); err == nil {
-			fmt.Fprintf(h, "%s:%d:%d;", d.File, st.Size(), st.ModTime().UnixNano())
+	for _, d := range docs {
+		for _, file := range []string{d.File, s.workspace.alias(d)} {
+			if file == "" {
+				continue
+			}
+			if st, err := s.workspace.Lstat(file); err == nil {
+				fmt.Fprintf(h, "%s:%d:%d;", file, st.Size(), st.ModTime().UnixNano())
+			}
 		}
 	}
 	return strconv.FormatUint(h.Sum64(), 16)
 }
 func (s *server) data(w http.ResponseWriter, p *Project, imported string) {
-	stamp := s.stamp(p)
+	registered := slices.Clone(p.Documents)
 	s.workspace.resolve(p)
 	respond(w, struct {
 		*Project
 		Stamp    string `json:"stamp"`
 		Imported string `json:"imported,omitempty"`
-	}{p, stamp, imported})
+	}{p, s.stamp(registered), imported})
 }
 func (s *server) get(w http.ResponseWriter, r *http.Request) {
 	p, err := s.workspace.load()
@@ -86,123 +95,112 @@ func (s *server) get(w http.ResponseWriter, r *http.Request) {
 		reject(w, err)
 		return
 	}
-	switch r.PathValue("item") {
-	case "revision":
-		respond(w, map[string]any{"revision": p.Revision, "stamp": s.stamp(p)})
-	case "data":
-		s.data(w, p, "")
-	case "":
-		hash := r.PathValue("hash")
+	if hash := r.PathValue("hash"); hash != "" {
 		for _, d := range p.Documents {
-			if hash != d.Hash || !validFile(d.File) {
+			if d.Hash != hash {
 				continue
 			}
-			file := d.File
-			if id, _ := s.workspace.fingerprint(file); id != hash {
-				file = s.workspace.match(hash, file)
+			if data, ok := s.workspace.content(d); ok {
+				w.Header().Set("Content-Type", mediaType(d.File))
+				w.Write(data)
+				return
 			}
-			if file == "" {
-				continue
-			}
-			f, err := s.workspace.Open(file)
-			if err != nil {
-				continue
-			}
-			data, err := io.ReadAll(io.LimitReader(f, maxFile+1))
-			f.Close()
-			if err != nil {
-				continue
-			}
-			// Verify the actual response bytes, not just a prior stat or path.
-			if got, err := inspect(file, bytes.NewReader(data), int64(len(data))); err != nil || got != hash {
-				continue
-			}
-			w.Header().Set("Content-Type", mediaType(file))
-			w.Write(data)
-			return
 		}
 		http.NotFound(w, r)
-	default:
-		http.NotFound(w, r)
+		return
+	}
+	if r.URL.Path == s.prefix+"revision" {
+		respond(w, map[string]any{"revision": p.Revision, "stamp": s.stamp(p.Documents)})
+		return
+	}
+	s.data(w, p, "")
+}
+func annotationHandler(save func(http.ResponseWriter, Changes) error) http.HandlerFunc {
+	return func(w http.ResponseWriter, r *http.Request) {
+		c := Changes{Revision: -1}
+		if err := readJSON(w, r, &c); err != nil {
+			reject(w, err)
+			return
+		}
+		if err := save(w, c); err != nil {
+			reject(w, err)
+		}
 	}
 }
-func (s *server) post(w http.ResponseWriter, r *http.Request) {
-	item := r.PathValue("item")
-	isCopy := item == "import" && r.URL.Query().Has("name")
-	var p *Project
+func readJSON(w http.ResponseWriter, r *http.Request, v any) error {
+	if typ, _, _ := strings.Cut(r.Header.Get("Content-Type"), ";"); typ != "application/json" {
+		return errors.New("expected JSON")
+	}
+	return decodeJSON(http.MaxBytesReader(w, r.Body, maxProject), v)
+}
+func (s *server) importSource(w http.ResponseWriter, r *http.Request) {
+	in := struct {
+		Revision int    `json:"revision"`
+		File     string `json:"file"`
+	}{Revision: -1}
+	var body []byte
 	var err error
-	var imported string
-	if isCopy {
-		rev, e := strconv.Atoi(r.URL.Query().Get("revision"))
-		if e != nil {
-			reject(w, e)
-			return
+	if q := r.URL.Query(); q.Has("name") {
+		in.File = q.Get("name")
+		in.Revision, err = strconv.Atoi(q.Get("revision"))
+		if err == nil {
+			body, err = io.ReadAll(http.MaxBytesReader(w, r.Body, maxFile))
 		}
-		body, e := io.ReadAll(http.MaxBytesReader(w, r.Body, maxFile))
-		if e != nil {
-			reject(w, e)
-			return
-		}
-		p, imported, err = s.workspace.importSource(rev, r.URL.Query().Get("name"), body)
 	} else {
-		if !strings.HasPrefix(r.Header.Get("Content-Type"), "application/json") {
-			http.Error(w, "expected JSON", 415)
-			return
-		}
-		body := http.MaxBytesReader(w, r.Body, maxProject)
-		switch item {
-		case "annotations":
-			change := Changes{Revision: -1}
-			err = decodeJSON(body, &change)
-			if err == nil {
-				p, _, err = s.workspace.write(change, "human")
-			}
-		case "import":
-			in := struct {
-				Revision int    `json:"revision"`
-				File     string `json:"file"`
-			}{Revision: -1}
-			err = decodeJSON(body, &in)
-			if err == nil {
-				p, imported, err = s.workspace.importSource(in.Revision, in.File, nil)
-			}
-		default:
-			http.NotFound(w, r)
-			return
-		}
+		err = readJSON(w, r, &in)
 	}
 	if err != nil {
 		reject(w, err)
 		return
 	}
-	s.data(w, p, imported)
+	p, file, err := s.workspace.importSource(in.Revision, in.File, body)
+	if err != nil {
+		reject(w, err)
+		return
+	}
+	s.data(w, p, file)
 }
 
-// Legacy `doublecheck report.md` runs without project privileges.
+// Single-file CLI: the same reader and mutation rules, with only the supplied
+// bytes and in-memory notes. No directory, import or MCP access.
 func (s *server) preview(mux *http.ServeMux) {
+	hash := fmt.Sprintf("sha256:%x", sha256.Sum256(s.markdown))
+	doc := Document{File: s.filename, Role: "deliverable", Hash: hash, Status: "ok"}
 	var mu sync.Mutex
-	type message struct {
-		Text   string   `json:"text"`
-		Quotes []string `json:"quotes"`
-	}
-	messages := []message{}
-	mux.HandleFunc("GET "+s.prefix+"data", func(w http.ResponseWriter, r *http.Request) {
+	state := struct {
+		Project
+		Single bool `json:"single"`
+	}{Project{Schema: 1, Documents: []Document{doc}, Annotations: []Annotation{}}, true}
+	mux.HandleFunc("GET "+s.prefix+"file/"+hash, func(w http.ResponseWriter, r *http.Request) {
+		w.Header().Set("Content-Type", formats[".md"])
+		w.Write(s.markdown)
+	})
+	mux.HandleFunc("GET "+s.prefix+"data", func(w http.ResponseWriter, r *http.Request) { mu.Lock(); defer mu.Unlock(); respond(w, state) })
+	mux.HandleFunc("GET "+s.prefix+"revision", func(w http.ResponseWriter, r *http.Request) {
 		mu.Lock()
 		defer mu.Unlock()
-		respond(w, map[string]any{"markdown": s.markdown, "messages": messages})
+		respond(w, map[string]int{"revision": state.Revision})
 	})
-	mux.HandleFunc("POST "+s.prefix+"feedback", func(w http.ResponseWriter, r *http.Request) {
-		var m message
-		if err := decodeJSON(http.MaxBytesReader(w, r.Body, 65536), &m); err != nil {
-			reject(w, err)
-			return
-		}
+	mux.HandleFunc("POST "+s.prefix+"annotations", annotationHandler(func(w http.ResponseWriter, c Changes) error {
 		mu.Lock()
 		defer mu.Unlock()
-		messages = append(messages, m)
-		if len(messages) > 100 {
-			messages = messages[1:]
+		if state.Revision != c.Revision {
+			return errConflict
 		}
-		w.WriteHeader(204)
-	})
+		next := state.Project
+		next.Annotations = slices.Clone(next.Annotations)
+		_, err := next.apply(func(file string) (string, error) {
+			if file != s.filename {
+				return "", errors.New("unknown file")
+			}
+			return hash, nil
+		}, c, "human")
+		if err != nil {
+			return err
+		}
+		next.Revision++
+		state.Project = next
+		respond(w, state)
+		return nil
+	}))
 }

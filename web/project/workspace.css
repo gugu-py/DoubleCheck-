@@ -75,6 +75,14 @@
 .workspace > main.single { --panes: minmax(0, 1fr); }
 .workspace > main.panel { grid-template-columns: var(--panes) clamp(276px, 22vw, 360px); }
 .workspace > header small { color: var(--muted); font-size: 12px; }
+.workspace > header button.find { color: var(--blue); background: var(--wash); font-weight: 600; padding-inline: 12px; }
+.workspace > header button.find:hover { background: var(--hover); }
+.workspace .dropOverlay { position: fixed; inset: 10px; z-index: 8; display: grid; place-items: center; pointer-events: none;
+  border: 2px dashed var(--blue); border-radius: 14px; background: color-mix(in srgb, var(--paper) 82%, transparent); }
+.workspace .dropCard { display: grid; justify-items: center; gap: 8px; padding: 26px 34px; border: 1px solid var(--line);
+  border-radius: 12px; background: var(--paper); color: var(--blue); box-shadow: 0 10px 36px #14284024; }
+.workspace .dropCard strong { color: var(--ink); font-size: 18px; }
+.workspace .dropCard span { color: var(--muted); font-size: 13px; }
 .workspace .offline { text-align: center; padding: 6px; background: var(--wash); overflow-wrap: anywhere; }
 .workspace .notice { position: fixed; inset: 60px auto auto 50%; transform: translateX(-50%); pointer-events: none; z-index: 5;
   background: var(--ink); color: var(--paper); max-height: 5em; overflow: hidden; font-size: 13px; border-radius: 8px; padding: 9px 16px; max-width: 90vw; width: max-content; overflow-wrap: anywhere; }

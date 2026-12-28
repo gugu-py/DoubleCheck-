@@ -197,6 +197,11 @@ test('splitter drag resizes only the panes, double click resets; theme switches 
 
 test('source search opens by button and shortcut and jumps without creating an annotation', async t => {
   const { w, get, click, input, second, posts } = await workspace(t, [note]);
+  const headerButtons = [...get('header').querySelectorAll('button')];
+  const searchAt = headerButtons.findIndex(b => b.getAttribute('aria-label') === '搜索原件');
+  assert.ok(searchAt >= 0);
+  assert.equal(headerButtons[searchAt].textContent.trim(), '搜索原件');
+  assert.equal(headerButtons[searchAt + 1].textContent.trim(), '导入原件');
   await click('button[aria-label="搜索原件"]');
   assert.ok(get('dialog[open]'));
   await input('input[role=combobox]', 'b.pdf');
@@ -228,6 +233,41 @@ test('single-file CLI shares the viewer, without source, importer or reference c
   await flush();
   assert.ok(get('textarea'));
   assert.doesNotMatch(get('.composer').textContent, /原件/);
+});
+
+test('dropping files shows a drop target and confirms copy for every file', async t => {
+  const { w, data, get, click, posts } = await workspace(t);
+  let revision = data.revision;
+  w.post = url => {
+    const name = new URL(url, 'http://localhost/p/test/').searchParams.get('name');
+    return Response.json({ ...data, revision: ++revision, imported: name });
+  };
+  const transfer = { types: ['Files'], files: [new w.File(['one'], 'one.md'), new w.File(['two'], 'two.pdf')], dropEffect: '' };
+  const fire = (type, types = transfer.types) => {
+    const event = new w.Event(type, { bubbles: true, cancelable: true });
+    Object.defineProperty(event, 'dataTransfer', { value: { ...transfer, types } });
+    w.dispatchEvent(event);
+  };
+  fire('dragenter', ['text/plain']);
+  assert.equal(get('.dropOverlay'), null);
+  fire('dragenter');
+  fire('dragover');
+  await flush();
+  assert.ok(get('.dropOverlay'));
+  fire('drop');
+  await flush();
+  assert.equal(get('.dropOverlay'), null);
+  assert.ok(get('dialog[open]'));
+  assert.match(get('dialog').textContent, /one\.md/);
+  assert.match(get('dialog').textContent, /two\.pdf/);
+  assert.equal(posts.length, 0);
+  await click('dialog .primary');
+  await flush();
+  assert.equal(posts.length, 2);
+  assert.match(posts[0].url, /name=one\.md/);
+  assert.match(posts[1].url, /name=two\.pdf/);
+  assert.match(posts[1].url, /revision=3/);
+  assert.equal(get('dialog[open]'), null);
 });
 
 test('workspace import and explicit confirmation before sending external bytes', async t => {

@@ -1,9 +1,9 @@
 <script>
-  import { ChevronDown, FileText, FileSpreadsheet, Image, TriangleAlert, Search } from '@lucide/svelte';
+  import { ChevronDown, FileText, FileSpreadsheet, Image, TriangleAlert } from '@lucide/svelte';
   import { basename, format, roles, warning } from './model.js';
   import Viewer from './Viewer.svelte';
 
-  let { role, docs, doc, preview, choose, showImport, search, ...viewer } = $props();
+  let { role, docs, doc, preview, choose, showImport, ...viewer } = $props();
   let tabs;
   const title = $derived(roles[role]);
   const shown = $derived(preview?.doc ?? doc);
@@ -25,9 +25,6 @@
         </button>
       {/each}
     </div>
-    {#if role === 'source'}
-      <button class="search" aria-label="搜索原件" title="搜索原件 (Ctrl/⌘ K)" onclick={search}><Search /></button>
-    {/if}
     {#if docs.length > 1}
       <label title="全部{title}"><ChevronDown size={17} />
         <select aria-label="全部{title}" value={docs.indexOf(shown)} onchange={e => choose(docs[e.currentTarget.value])}>
@@ -78,7 +75,6 @@
   .viewerBase.covered { pointer-events: none; }
   .viewerPeek { z-index: 2; background: var(--paper); box-shadow: 0 0 0 1px var(--line); }
   .source { background: var(--paper); }
-  .shelf .search { flex: none; color: var(--blue); padding: 7px; }
   .shelf { height: 42px; flex: none; padding: 0 10px 0 16px; background: var(--shelf); }
   b { font-size: 12px; font-weight: 600; color: var(--muted); margin-right: 6px; white-space: nowrap; }
   .strip { overflow: auto; align-self: stretch; align-items: end; gap: 1px; scrollbar-width: none; }

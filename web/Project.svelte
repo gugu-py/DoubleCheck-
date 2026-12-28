@@ -1,6 +1,6 @@
 <script>
   import { onMount } from 'svelte';
-  import { CheckCheck, FilePlus2, Highlighter, RefreshCw, Sun, Moon } from '@lucide/svelte';
+  import { CheckCheck, FilePlus2, FileUp, Highlighter, RefreshCw, Search, Sun, Moon } from '@lucide/svelte';
   import Splitter from './project/Splitter.svelte';
   import SourceSearch from './project/SourceSearch.svelte';
   import Pane from './project/Pane.svelte';
@@ -30,6 +30,36 @@
     hoverOrigin = id ? origin : null;
   }
   function clearHover() { hovered = hoverOrigin = null; }
+  let dragDepth = 0, dragging = $state(false);
+  const fileDrag = e => Array.from(e.dataTransfer?.types ?? []).includes('Files');
+  const canDrop = () => !single && !!data && !busy;
+  function dragEnter(e) {
+    if (!fileDrag(e)) return;
+    e.preventDefault();
+    dragDepth++;
+    if (canDrop()) dragging = true;
+  }
+  function dragOver(e) {
+    if (!fileDrag(e)) return;
+    e.preventDefault();
+    e.dataTransfer.dropEffect = canDrop() ? 'copy' : 'none';
+  }
+  function dragLeave(e) {
+    if (!fileDrag(e)) return;
+    dragDepth = Math.max(0, dragDepth - 1);
+    if (!dragDepth) dragging = false;
+  }
+  function dropFiles(e) {
+    if (!fileDrag(e)) return;
+    e.preventDefault();
+    dragDepth = 0;
+    dragging = false;
+    if (single) return;
+    if (!data) return;
+    if (busy) return flash('正在保存，请稍候');
+    const files = Array.from(e.dataTransfer?.files ?? []);
+    if (files.length) importer.offer(files);
+  }
   let data = $state.raw(null), current = $state.raw({}), jumps = $state.raw({});
   let panel = $state(false), active = $state(null), busy = $state(false);
   let draft = $state.raw(null), original = $state.raw(null);
@@ -185,7 +215,9 @@
   }
 </script>
 
-<svelte:window onkeydown={searchKey} onfocus={() => refresh()} onbeforeunload={e => { if (draft) e.preventDefault(); }} />
+<svelte:window onkeydown={searchKey} ondragenter={dragEnter} ondragover={dragOver}
+  ondragleave={dragLeave} ondrop={dropFiles} ondragend={() => { dragDepth = 0; dragging = false; }}
+  onfocus={() => refresh()} onbeforeunload={e => { if (draft) e.preventDefault(); }} />
 <div class={['workspace', { dark }]}>
   <header class="row">
     <strong class="row"><CheckCheck size={26} strokeWidth={2.8} />对拍 <span>DoubleCheck</span></strong>
@@ -197,7 +229,10 @@
       {#if dark}<Sun />{:else}<Moon />{/if}
     </button>
     {#if single}<small>单文件 · 标注仅保留到进程退出</small>
-    {:else}<button disabled={!data || busy} onclick={() => importer.show()}><FilePlus2 />导入原件</button>{/if}
+    {:else}
+      <button class="find" aria-label="搜索原件" title="搜索原件 (Ctrl/⌘ K)" disabled={!data} onclick={() => finder.show()}><Search />搜索原件</button>
+      <button disabled={!data || busy} onclick={() => importer.show()}><FilePlus2 />导入原件</button>
+    {/if}
     <button aria-pressed={panel} disabled={!data} onclick={togglePanel}><Highlighter />标注 {annotations.length}</button>
   </header>
   {#if offline}<div class="offline error" role="alert">同步失败：{offline}。正在重试…</div>{/if}
@@ -206,7 +241,7 @@
       {#each single ? ['deliverable'] : Object.keys(roles) as role}
         {#if role === 'source'}<Splitter bind:ratio />{/if}
         <Pane {role} docs={data.documents.filter(d => d.role === role)} doc={current[role]} preview={peek[role]} {choose}
-          showImport={() => importer.show()} search={() => finder.show()} {notes} active={hovered ?? active}
+          showImport={() => importer.show()} {notes} active={hovered ?? active}
           jump={jumps[role]} {add} {select} {hover} />
       {/each}
       {#if panel}
@@ -224,6 +259,11 @@
   {#if !single}
     <Import bind:this={importer} {busy} submit={importSource} />
     {#if data}<SourceSearch bind:this={finder} documents={data.documents} notes={annotations} {pick} />{/if}
+  {/if}
+  {#if dragging}
+    <div class="dropOverlay" aria-hidden="true">
+      <div class="dropCard"><FileUp size={34} /><strong>松开以导入原件</strong><span>复制到工作区，内容相同则复用，不覆盖同名文件</span></div>
+    </div>
   {/if}
   {#if notice}<div class="notice" role="status">{notice}</div>{/if}
 </div>

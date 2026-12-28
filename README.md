@@ -12,10 +12,10 @@
 doublecheck -root /path/to/workspace -project
 ```
 
-`-project` 不连接 Agent；默认自动打开浏览器，`-no-open` 仅输出地址。新项目左侧为空，等待 Agent 标注交付物。右上角「导入原件」可直接选工作区文件；从电脑另选文件时须确认复制，内容相同则复用，不覆盖同名文件。
+`-project` 不连接 Agent；默认自动打开浏览器，`-no-open` 仅输出地址。新项目左侧为空，等待 Agent 标注交付物。顶部「导入原件」可直接选工作区文件；也可把文件直接拖入窗口，确认后复制到工作区。支持一次选择或拖入多个文件，内容相同则复用，不覆盖同名文件。
 
 - **阅读布局**：拖动中间分隔线调整两栏宽度，双击恢复默认。顶部日月按钮切换浅色与深色，图片和 PDF 保留原色。
-- **搜索原件**：右侧标签栏放大镜或 `Ctrl/⌘ K` 搜文件、引用、批注及可提取的正文，方向键选中、回车跳转。图片和扫描页不做 OCR。
+- **搜索原件**：顶部「搜索原件」按钮或 `Ctrl/⌘ K` 搜文件、引用、批注及可提取的正文，候选项实时高亮匹配文字，方向键选中、回车跳转。图片和扫描页不做 OCR。
 - **文字**：在 Markdown、Word 或普通 PDF 中划选。**图片和扫描 PDF**：切到框选后拖出矩形。
 - **Excel**：双击单格，按住鼠标拖选连续区域，或单击起点后按 Shift 点击终点。拖到边缘自动滚动。
 - 选好后可直接保存，也可添加批注或在另一栏再选一处建立引用。悬停时两栏联动高亮，点击标注回跳，目录仅通过「标注」按钮主动打开。蓝色为 AI，黄色为人工，绿色为当前聚焦。
@@ -26,7 +26,7 @@ doublecheck -root /path/to/workspace -project
 无位置参数、不加 `-project` 时是 MCP stdio 服务。例如：
 
 ```json
-{"mcpServers":{"doublecheck":{"command":"/absolute/path/to/bin/v0.2.3/doublecheck-linux-amd64","args":["-root","/absolute/path/to/workspace"]}}}
+{"mcpServers":{"doublecheck":{"command":"/absolute/path/to/bin/v0.2.4/doublecheck-linux-amd64","args":["-root","/absolute/path/to/workspace"]}}}
 ```
 
 **v0.2 只有两个 MCP 工具。** 文件发现、解析、生成和修改由宿主原生工具完成。没有旧版工具别名、会话目录参数或自动存档迁移。更新配置后重启客户端，旧版存档不被改写。

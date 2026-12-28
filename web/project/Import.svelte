@@ -6,12 +6,12 @@
   let { busy, submit } = $props();
   let dialog, picker, filter = $state();
   let files = $state.raw([]), loading = $state(false), query = $state('');
-  let external = $state.raw(null), error = $state('');
+  let external = $state.raw([]), error = $state('');
   let matches = $derived(files.filter(path => path.toLowerCase().includes(query.trim().toLowerCase())));
 
   export async function show() {
     query = error = picker.value = '';
-    external = null;
+    external = [];
     await tick();
     dialog.showModal();
     filter.focus();
@@ -26,10 +26,23 @@
     }
   }
 
-  async function add(file) {
+  // Dropped files use the same explicit copy confirmation as the picker.
+  export function offer(list) {
+    const next = Array.from(list ?? []).filter(file => file instanceof File);
+    if (!next.length) return;
+    external = next;
+    picker.value = error = '';
+    if (!dialog.open) dialog.showModal();
+  }
+  async function add(input) {
+    const pending = Array.isArray(input) ? [...input] : [input];
     error = '';
     try {
-      await submit(file);
+      while (pending.length) {
+        await submit(pending[0]);
+        pending.shift();
+        if (pending.length) external = pending;
+      }
       dialog.close();
     } catch (e) {
       error = e.message;
@@ -42,11 +55,17 @@
     <strong class="grow">导入原件</strong>
     <button title="关闭" disabled={busy} onclick={() => dialog.close()}><X /></button>
   </div>
-  <input hidden type="file" accept=".md,.docx,.xlsx,.pdf,.webp,.jpg,.jpeg,.png,.gif" bind:this={picker} onchange={() => { external = picker.files[0]; error = ''; }} />
-  {#if external}
-    <p>将 <b>{external.name}</b>（{Math.ceil(external.size / 1024)} KB）复制到工作区并作为原件导入？</p>
+  <input hidden type="file" accept=".md,.docx,.xlsx,.pdf,.webp,.jpg,.jpeg,.png,.gif" bind:this={picker} onchange={() => { external = picker.files[0] ? [picker.files[0]] : []; error = ''; }} />
+  {#if external.length}
+    {#if external.length === 1}
+      <p>将 <b>{external[0].name}</b>（{Math.ceil(external[0].size / 1024)} KB）复制到工作区并作为原件导入？</p>
+    {:else}
+      <p>将以下 {external.length} 个文件复制到工作区并作为原件导入？</p>
+      <ul>{#each external as file}<li><b>{file.name}</b>（{Math.ceil(file.size / 1024)} KB）</li>{/each}</ul>
+    {/if}
+    <p class="note">内容与已有原件相同会复用，不覆盖同名文件。</p>
     <div class="row">
-      <button disabled={busy} onclick={() => { external = null; picker.value = error = ''; }}>返回</button>
+      <button disabled={busy} onclick={() => { external = []; picker.value = error = ''; }}>返回</button>
       <button class="primary" disabled={busy} onclick={() => add(external)}>{busy ? '正在导入…' : '确认导入'}</button>
     </div>
   {:else}
@@ -72,5 +91,7 @@
   label:focus-within { box-shadow: inset 0 0 0 1px var(--blue); }
   .paths { overflow: auto; height: min(38dvh, 360px); border-bottom: 1px solid var(--line); margin-bottom: 10px; }
   .paths button { width: 100%; display: block; text-align: left; white-space: normal; }
-  p, .paths button { overflow-wrap: anywhere; }
+  p, li, .paths button { overflow-wrap: anywhere; }
+  ul { padding-left: 20px; margin: 4px 0 10px; max-height: 24dvh; overflow: auto; }
+  .note { color: var(--muted); font-size: 12px; margin-bottom: 10px; }
 </style>

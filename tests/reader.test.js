@@ -52,6 +52,20 @@ test('dual panes, Markdown fallback and a prompt citation without previous AI', 
   assert.ok(get('.browser'));
 });
 
+test('demo editor keeps search closed and previews custom Markdown and prompt', async t => {
+  const { w, get, find, click, change } = await reader(t);
+  await click('header select + button');
+  get('.editor[open]');
+  w.dispatchEvent(new w.KeyboardEvent('keydown', { key: 'k', ctrlKey: true }));
+  assert.equal(find('.finder[open]'), null);
+  await change('.editor [aria-label="Markdown"]', '# Custom\n\n[Question](#prompt)');
+  await change('.editor details textarea', 'Why?');
+  await click('.editor .send');
+  assert.equal(get('article h1').textContent, 'Custom');
+  assert.equal(get('.textSource').textContent, 'Why?');
+  assert.equal(get('select').value, 'custom');
+});
+
 test('select text across formatting, add its coordinates and remove only the draft quote', async t => {
   const { w, doc, get, find, click } = await reader(t);
   const range = doc.createRange();

@@ -2,7 +2,6 @@
   import { tick, onMount, untrack } from "svelte";
   import {
     CheckCheck,
-    Download,
     Highlighter,
     PanelRight,
     FileText,
@@ -21,22 +20,14 @@
   } from "@lucide/svelte";
   import { render } from "./markdown.js";
   import Find from "./Find.svelte";
+  import DemoEditor from "./DemoEditor.svelte";
+  import { coord, point, quoteTarget, rectangle, regionStyle } from "./annotations.js";
   import { pdfPage } from "./pdf.js";
   import { measure, locate } from "./ranges.js";
   let props = $props();
   // Each document gets a fresh reader; these are immutable for its lifetime.
   const { doc, demo, example, change } = untrack(() => props);
-  let editor = $state(),
-    editText = $state(doc.markdown),
-    editPrompt = $state(doc.prompt || "");
-  function apply() {
-    if (editText.trim())
-      change("custom", {
-        markdown: editText,
-        prompt: editPrompt,
-        sources: doc.sources,
-      });
-  }
+  let editor;
   function reset() {
     localStorage.removeItem(key);
     change(example, doc);
@@ -119,19 +110,6 @@
     if (hit.k != null) return follow(hit.k, true);
     if (hit.file) return open(hit.id);
     await jump(hit);
-  }
-  function quoteTarget(q) {
-    const [key] = q.split(" ");
-    const note = notes.find((n) => coord(n) === key);
-    if (note) return note;
-    const match = /^([\w.-]+)#(text|\d+)@([\d,]+)$/.exec(key);
-    if (!match) return;
-    const [, source, kind, points] = match,
-      [x, y, r, b] = points.split(",").map(Number);
-    if (source !== "summary" && !sources.some((s) => s.id === source)) return;
-    return kind === "text"
-      ? { id: source, start: x, end: y }
-      : { id: source, page: +kind, x, y, r, b };
   }
   function decorate(active, over, file, open) {
     article.querySelectorAll("[data-ref]").forEach((el) => {
@@ -288,12 +266,6 @@
       y: pos.top > 54 ? pos.top - 48 : pos.bottom + 5,
     };
   }
-  const coord = (r) =>
-    r.id +
-    "#" +
-    (r.page
-      ? `${r.page}@${r.x},${r.y},${r.r},${r.b}`
-      : `text@${r.start},${r.end}`);
   async function attach(r, quote = true) {
     if (quote && !pending.some((n) => coord(n) === coord(r)))
       pending = [...pending, r];
@@ -335,25 +307,17 @@
         100;
     }
   }
-  function point(e) {
-    const a = sheet.getBoundingClientRect(),
-      q = (n) => Math.max(0, Math.min(1000, Math.round(n * 1000)));
-    return [
-      q((e.clientX - a.left) / a.width),
-      q((e.clientY - a.top) / a.height),
-    ];
-  }
   function down(e) {
     if (!pen || e.button !== 0) return;
     clear();
     spotlight = null;
-    const [x, y] = point(e);
+    const [x, y] = point(e, sheet.getBoundingClientRect());
     sheet.setPointerCapture(e.pointerId);
     box = { id, page, x, y, r: x, b: y };
   }
   function move(e) {
     if (!box) return;
-    [box.r, box.b] = point(e);
+    [box.r, box.b] = point(e, sheet.getBoundingClientRect());
     box = { ...box };
   }
   function up(e) {
@@ -364,20 +328,12 @@
     pen = false;
     if (Math.abs(x - r) > 4 && Math.abs(y - b) > 4)
       offer = {
-        mark: {
-          id,
-          page,
-          x: Math.min(x, r),
-          y: Math.min(y, b),
-          r: Math.max(x, r),
-          b: Math.max(y, b),
-        },
+        mark: { id, page, ...rectangle({ x, y, r, b }) },
         x: Math.max(8, Math.min(innerWidth - 236, e.clientX - 120)),
         y: e.clientY > 58 ? e.clientY - 50 : e.clientY + 6,
       };
   }
-  const style = (r) =>
-    `left:${Math.min(r.x, r.r) / 10}%;top:${Math.min(r.y, r.b) / 10}%;width:${Math.abs(r.r - r.x) / 10}%;height:${Math.abs(r.b - r.y) / 10}%`;
+
   async function send(e) {
     e.preventDefault();
     if (busy || (!draft.trim() && !pending.length)) return;
@@ -406,15 +362,6 @@
     } finally {
       busy = false;
     }
-  }
-  function download() {
-    const a = document.createElement("a");
-    a.href = URL.createObjectURL(
-      new Blob([editText], { type: "text/markdown" }),
-    );
-    a.download = "doublecheck.md";
-    a.click();
-    setTimeout(() => URL.revokeObjectURL(a.href), 1000);
   }
   onMount(() => {
     document.title =
@@ -455,7 +402,7 @@
     if (
       (e.ctrlKey || e.metaKey) &&
       e.key.toLowerCase() === "k" &&
-      !editor?.open
+      !editor?.isOpen()
     ) {
       e.preventDefault();
       search();
@@ -488,7 +435,7 @@
       </option>{#if example === "custom"}<option value="custom" disabled>
           自定义
         </option>{/if}
-    </select><button onclick={() => editor.showModal()}>编辑</button>{/if}
+    </select><button onclick={() => editor.show()}>编辑</button>{/if}
   {#if notes.length || history.length}<button
       onmouseenter={quickMenu}
       onmouseleave={hideMenu}
@@ -668,7 +615,7 @@
                   "region",
                   { hot: current === r.i, over: hover === r.i },
                 ]}
-                style={style(r)}
+                style={regionStyle(r)}
                 onmouseenter={() => (hover = r.i)}
                 onmouseleave={() => (hover = -1)}
                 title="返回引用"
@@ -678,18 +625,18 @@
                 class="region note"
                 data-note={coord(r)}
                 title="引用此标记"
-                style={style(r)}
+                style={regionStyle(r)}
                 onclick={() => attach(r)}
               ></button>{/each}
             {#if spotlight?.id === id && spotlight.page === page}<div
                 class="region spot"
-                style={style(spotlight)}
+                style={regionStyle(spotlight)}
               ></div>{/if}
             {#if offer?.mark.page === page && offer?.mark.id === id}<div
                 class="region note"
-                style={style(offer.mark)}
+                style={regionStyle(offer.mark)}
               ></div>{/if}
-            {#if box}<div class="region note" style={style(box)}></div>{/if}
+            {#if box}<div class="region note" style={regionStyle(box)}></div>{/if}
           </div>
         {:else}
           <div class="textSource">
@@ -751,47 +698,15 @@
     </div>{/each}
   {#if demo}<button onclick={reset}>清空本页标记和反馈</button>{/if}
   {#each history.slice().reverse() as m}<div class="reply">
-      {m.text}{#each m.quotes as q}<button
-          disabled={!quoteTarget(q)}
-          onclick={() => jump(quoteTarget(q))}
+      {m.text}{#each m.quotes as q}
+        {@const target = quoteTarget(q, notes, sources)}
+        <button
+          disabled={!target}
+          onclick={() => jump(target)}
           title="跳到反馈位置"
         >
           {q}
         </button>{/each}
     </div>{/each}
 </dialog>
-{#if demo}
-  <dialog class="editor" bind:this={editor}>
-    <div class="line">
-      <h3>试写 Markdown</h3>
-      <div class="spacer"></div>
-      <button title="关闭" onclick={() => editor.close()}><X /></button>
-    </div>
-    <textarea aria-label="Markdown" bind:value={editText}></textarea>
-    <details>
-      <summary>对话来源（可选）</summary><textarea
-        placeholder="我的提问 · 链接写法 [提问](#prompt)"
-        bind:value={editPrompt}></textarea>
-    </details>
-    <div class="line">
-      <input
-        hidden
-        type="file"
-        id="load"
-        accept=".md,.markdown,.txt"
-        onchange={async (e) => {
-          const f = e.currentTarget.files[0];
-          if (f) editText = await f.text();
-        }}
-      /><label for="load">打开本地文件</label><button
-        onclick={download}
-        title="下载当前文档"
-      >
-        <Download />
-      </button>
-      <div class="spacer"></div>
-      <button class="send" disabled={!editText.trim()} onclick={apply}>
-        预览
-      </button>
-    </div>
-  </dialog>{/if}
+{#if demo}<DemoEditor bind:this={editor} {doc} {change} />{/if}

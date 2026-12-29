@@ -55,6 +55,8 @@ jobs:
           for binary in doublecheck-{linux,darwin}-{amd64,arm64} doublecheck-windows-{amd64,arm64}.exe; do
             test -s "$binary"
           done
-          cmp SKILL.md ../../skills/doublecheck/SKILL.md
-          cmp SKILL.md skills/doublecheck/SKILL.md
-          ./doublecheck-linux-amd64 -skill | cmp SKILL.md -
+          ./doublecheck-linux-amd64 -skill | cmp skills/doublecheck/SKILL.md -
+          ./doublecheck-linux-amd64 -skill-zip | cmp doublecheck-skill.zip -
+          unzip -q doublecheck-skill.zip -d "$RUNNER_TEMP/skill"
+          diff -r ../../skills/doublecheck skills/doublecheck
+          diff -r skills/doublecheck "$RUNNER_TEMP/skill/doublecheck"

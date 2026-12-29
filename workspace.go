@@ -27,20 +27,34 @@ func validFile(file string) bool {
 	return fs.ValidPath(file) && filepath.IsLocal(file) && !strings.ContainsAny(file, "\\:\x00") && mediaType(file) != ""
 }
 func (w *workspace) files() []string {
-	files := []string{}
+	files, _, _ := w.inventory()
+	return files
+}
+
+// The reader tolerates inaccessible entries. MCP must not present a partial
+// tree as complete. Nested markers are hints, not permission to switch roots.
+func (w *workspace) inventory() (files, projects []string, scanErr error) {
+	files = []string{}
 	fs.WalkDir(w.FS(), ".", func(name string, d fs.DirEntry, err error) error {
 		if err != nil {
+			if scanErr == nil {
+				scanErr = err
+			}
 			return nil
 		}
 		if d.IsDir() && name != "." && (strings.HasPrefix(d.Name(), ".") || d.Name() == "node_modules") {
 			return fs.SkipDir
 		}
-		if d.Type().IsRegular() && validFile(name) {
-			files = append(files, name)
+		if d.Type().IsRegular() {
+			if validFile(name) {
+				files = append(files, name)
+			} else if d.Name() == projectFile && name != projectFile {
+				projects = append(projects, path.Dir(name))
+			}
 		}
 		return nil
 	})
-	return files
+	return files, projects, scanErr
 }
 
 func inspect(file string, r io.ReaderAt, size int64) (string, error) {

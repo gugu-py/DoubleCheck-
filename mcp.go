@@ -7,7 +7,12 @@ import (
 	"github.com/modelcontextprotocol/go-sdk/mcp"
 )
 
+type Target struct {
+	Workspace string `json:"workspace,omitempty" jsonschema:"Absolute project directory. Creates .dcheck if absent. Omit only for -root or an initialized MCP working directory. Never defaults to the last project."`
+}
+
 type Filter struct {
+	Target
 	Author string `json:"author,omitempty" jsonschema:"human or ai; omit for both"`
 	File   string `json:"file,omitempty" jsonschema:"Workspace-relative path. Matches either end of a reference, including identical copies and prior versions of this path."`
 }
@@ -23,18 +28,12 @@ type Receipt struct {
 }
 
 func (s *server) read(q Filter) (Reading, error) {
-	if q.Author != "" && q.Author != "human" && q.Author != "ai" {
-		return Reading{}, errors.New("author must be human or ai")
-	}
 	p, err := s.workspace.load()
 	if err != nil {
 		return Reading{}, err
 	}
 	hash := ""
 	if q.File != "" {
-		if !validFile(q.File) {
-			return Reading{}, errors.New("invalid relative file path")
-		}
 		hash, _ = s.workspace.fingerprint(q.File)
 	}
 	s.workspace.resolve(p)
@@ -52,14 +51,38 @@ func (s *server) read(q Filter) (Reading, error) {
 	}
 	return result, nil
 }
-func (s *server) mcpServer() *mcp.Server {
+
+type WriteRequest struct {
+	Target
+	Changes
+}
+
+func (r *registry) mcpServer() *mcp.Server {
 	agent := mcp.NewServer(&mcp.Implementation{Name: "doublecheck", Version: version}, nil)
-	mcp.AddTool(agent, &mcp.Tool{Name: "read_annotations", Description: "Read project annotations and current revision. Optionally filter by author (human or ai) AND file. Check hashes before using historical locations. No file contents are returned."}, func(_ context.Context, _ *mcp.CallToolRequest, q Filter) (*mcp.CallToolResult, Reading, error) {
+	mcp.AddTool(agent, &mcp.Tool{Name: "open_workspace", Description: "Start here. Open or initialize the intended project directory. Returns current revision, reader URL and all supported document paths, without contents. Use the returned workspace and exact files entries on subsequent calls: keep every subdirectory prefix. Suggestions do not change the workspace."}, func(_ context.Context, _ *mcp.CallToolRequest, q Target) (*mcp.CallToolResult, WorkspaceInfo, error) {
+		result, err := r.openWorkspace(q.Workspace)
+		return nil, result, err
+	})
+	mcp.AddTool(agent, &mcp.Tool{Name: "read_annotations", Description: "Read annotations and current revision. An explicit workspace initializes a missing .dcheck. Optionally filter by author (human or ai) AND file. Check hashes before using historical locations. No file contents are returned."}, func(_ context.Context, _ *mcp.CallToolRequest, q Filter) (*mcp.CallToolResult, Reading, error) {
+		if q.Author != "" && q.Author != "human" && q.Author != "ai" {
+			return nil, Reading{}, errors.New("author must be human or ai")
+		}
+		if q.File != "" && !validFile(q.File) {
+			return nil, Reading{}, errors.New("invalid relative file path")
+		}
+		s, err := r.resolve(q.Workspace)
+		if err != nil {
+			return nil, Reading{}, err
+		}
 		result, err := s.read(q)
 		return nil, result, err
 	})
-	mcp.AddTool(agent, &mcp.Tool{Name: "write_annotations", Description: "Atomically create, replace or delete AI annotations only. Use harness file tools first. Supply current revision from read_annotations; re-read and reconcile conflicts. Only annotate verified locations. Returns IDs in input order and local reader URL."}, func(_ context.Context, _ *mcp.CallToolRequest, c Changes) (*mcp.CallToolResult, Receipt, error) {
-		p, ids, err := s.workspace.write(c, "ai")
+	mcp.AddTool(agent, &mcp.Tool{Name: "write_annotations", Description: "Atomically create, replace or delete AI annotations only. Use harness file tools first. Use exact relative paths from open_workspace and current revision from open_workspace or read_annotations; re-read and reconcile conflicts. Only annotate verified locations. Returns IDs in input order and local reader URL."}, func(_ context.Context, _ *mcp.CallToolRequest, c WriteRequest) (*mcp.CallToolResult, Receipt, error) {
+		s, err := r.resolve(c.Workspace)
+		if err != nil {
+			return nil, Receipt{}, err
+		}
+		p, ids, err := s.workspace.write(c.Changes, "ai")
 		if err != nil {
 			return nil, Receipt{}, err
 		}

@@ -37,6 +37,12 @@ func (s *server) handler() http.Handler {
 		s.preview(mux)
 	} else {
 		mux.HandleFunc("GET "+s.prefix+"files", func(w http.ResponseWriter, r *http.Request) {
+			if s.workspace.requireProject {
+				if _, err := s.workspace.load(); err != nil {
+					reject(w, err)
+					return
+				}
+			}
 			respond(w, map[string][]string{"files": s.workspace.files()})
 		})
 		mux.HandleFunc("GET "+s.prefix+"data", s.get)

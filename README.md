@@ -19,7 +19,7 @@
 
 > 请打开 https://github.com/gugu-py/DoubleCheck-/blob/main/docs/agent-setup.md ，按里面的步骤自动为我安装并配置 DoubleCheck，安装完成后告诉我怎样把材料交给你。
 
-Agent 会自己识别 Windows、macOS 或 Linux 和 CPU 架构，下载对应程序、校验 SHA-256、配置 MCP 与 Agent Skill，并确认工具可用。需要你指定项目文件夹或确认系统权限时，按 Agent 的提示操作即可。完整步骤只写在 [Agent README](docs/agent-setup.md) 里，供 Agent 阅读执行。
+Agent 会自己识别 Windows、macOS 或 Linux 和 CPU 架构，下载对应程序、校验 SHA-256、配置 MCP 与 Agent Skill，并确认工具可用。安装时不用指定项目文件夹。首次使用时，Agent 选择你要核对的目录，DoubleCheck 自动创建或读取其中的 `.dcheck`。切换项目无需重启或修改配置。完整步骤只写在 [Agent README](docs/agent-setup.md) 里，供 Agent 阅读执行。
 
 ## 平常怎么用
 
@@ -35,6 +35,6 @@ Agent 会自己识别 Windows、macOS 或 Linux 和 CPU 架构，下载对应程
 
 ## 维护与开发
 
-源码构建运行 `npm ci`、`npm run build`。版本取自 `package.json`，产物位于 `bin/v<版本>/`。发布时将六个平台的程序、根目录的 `SKILL.md` 和 `SHA256SUMS` 一起上传至同一 [GitHub Release](https://github.com/gugu-py/DoubleCheck-/releases/latest)。自 v0.2.5 起，`doublecheck -skill` 也能输出与程序配套的完整 Skill，不启动服务。
+源码构建运行 `npm ci`、`npm run build`。版本取自 `package.json`，产物位于 `bin/v<版本>/`。发布时将六个平台的程序、含首次使用指南的 `doublecheck-skill.zip` 和 `SHA256SUMS` 一起上传至同一 [GitHub Release](https://github.com/gugu-py/DoubleCheck-/releases/latest)。`doublecheck -skill-zip` 可离线导出同版完整安装包，`-skill` 只输出入口 `SKILL.md`。
 
 [实现与边界](docs/implementation-plan.md) · [测试与真人验收](docs/e2e.md)

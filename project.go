@@ -36,7 +36,8 @@ type Document struct {
 
 type workspace struct {
 	*os.Root
-	aliases sync.Map // Document -> last path confirmed by digest, never a trust decision
+	requireProject bool     // dynamic readers must not silently reset a removed project
+	aliases        sync.Map // Document -> last path confirmed by digest, never a trust decision
 }
 
 func decodeJSON(r io.Reader, v any) error {
@@ -52,7 +53,7 @@ func decodeJSON(r io.Reader, v any) error {
 }
 func (w *workspace) load() (*Project, error) {
 	info, err := w.Lstat(projectFile)
-	if errors.Is(err, fs.ErrNotExist) {
+	if !w.requireProject && errors.Is(err, fs.ErrNotExist) {
 		return &Project{Schema: 1, Documents: []Document{}, Annotations: []Annotation{}}, nil
 	}
 	if err != nil {

@@ -23,9 +23,6 @@ import (
 //go:embed dist/workspace.html dist/licenses.md
 var ui embed.FS
 
-//go:embed skills/doublecheck/SKILL.md
-var skill []byte
-
 var version = "dev"
 
 type server struct {
@@ -62,14 +59,22 @@ func openBrowser(url string) {
 }
 func main() {
 	noOpen := flag.Bool("no-open", false, "return a URL without launching the browser")
-	root := flag.String("root", "", "authorized project directory (required for MCP and -project)")
+	var root string
+	flag.Func("root", "pin MCP to one project `directory` (required for -project)", func(path string) error {
+		if path == "" {
+			return errors.New("empty project directory")
+		}
+		root = path
+		return nil
+	})
 	project := flag.Bool("project", false, "open the project in a browser without MCP")
 	showVersion := flag.Bool("version", false, "print version and exit")
 	showSkill := flag.Bool("skill", false, "print the matching doublecheck SKILL.md and exit")
+	showZip := flag.Bool("skill-zip", false, "write the complete installable Skill ZIP to stdout and exit")
 	licenses := flag.Bool("licenses", false, "print bundled browser dependency licenses")
 	flag.Parse()
-	if *showSkill {
-		if _, err := os.Stdout.Write(skill); err != nil {
+	if *showSkill || *showZip {
+		if err := exportSkill(os.Stdout, *showZip); err != nil {
 			log.Fatal(err)
 		}
 		return
@@ -104,18 +109,23 @@ func main() {
 			s.filename += ".md"
 		}
 		s.markdown = data
-	} else {
-		if *root == "" {
-			log.Fatal("set -root DIR to authorize a project workspace")
-		}
-		dir, err := os.OpenRoot(*root)
+	} else if root != "" {
+		dir, err := os.OpenRoot(root)
 		if err != nil {
 			log.Fatal(err)
 		}
 		defer dir.Close()
 		s.workspace = &workspace{Root: dir}
+	} else if *project {
+		log.Fatal("-project requires -root DIR")
 	}
-	srv := http.Server{Handler: s.handler(), ReadTimeout: 60 * time.Second, ReadHeaderTimeout: 5 * time.Second}
+	projects := &registry{origin: s.origin, open: s.open}
+	defer projects.close()
+	if s.workspace != nil || flag.NArg() == 1 {
+		projects.fixed = s
+		projects.mux.Handle(s.prefix, s.handler())
+	}
+	srv := http.Server{Handler: &projects.mux, ReadTimeout: 60 * time.Second, ReadHeaderTimeout: 5 * time.Second}
 	go func() {
 		if err := srv.Serve(ln); !errors.Is(err, http.ErrServerClosed) {
 			log.Fatal(err)
@@ -127,7 +137,7 @@ func main() {
 		s.show()
 		select {}
 	}
-	if err := s.mcpServer().Run(context.Background(), &mcp.StdioTransport{}); err != nil {
+	if err := projects.mcpServer().Run(context.Background(), &mcp.StdioTransport{}); err != nil {
 		log.Fatal(err)
 	}
 }

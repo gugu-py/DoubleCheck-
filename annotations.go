@@ -40,7 +40,7 @@ type Annotation struct {
 	Author string `json:"author"`
 }
 type Changes struct {
-	Revision    int      `json:"revision" jsonschema:"Required project revision from read_annotations (0 for empty project)"`
+	Revision    int      `json:"revision" jsonschema:"Required revision from open_workspace or read_annotations for this workspace"`
 	Annotations []Edit   `json:"annotations,omitempty"`
 	Delete      []string `json:"delete,omitempty" jsonschema:"IDs to remove"`
 }

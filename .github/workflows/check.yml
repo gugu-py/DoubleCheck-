@@ -1,0 +1,60 @@
+name: Check
+
+on:
+  push:
+    branches: [main]
+  pull_request:
+
+permissions:
+  contents: read
+
+jobs:
+  check:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v6
+      - uses: actions/setup-node@v6
+        with:
+          node-version: 24
+          cache: npm
+      - uses: actions/setup-go@v6
+        with:
+          go-version-file: go.mod
+      - run: npm ci
+      - name: Check Go formatting
+        run: |
+          files=$(git ls-files -z '*.go' | xargs -0 gofmt -l)
+          if [[ -n "$files" ]]; then
+            echo "Run gofmt on:"
+            echo "$files"
+            exit 1
+          fi
+      - run: npm run check
+      - run: go mod tidy -diff
+      - run: go test -race ./...
+
+  release-package:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v6
+      - uses: actions/setup-node@v6
+        with:
+          node-version: 24
+          cache: npm
+      - uses: actions/setup-go@v6
+        with:
+          go-version-file: go.mod
+      - run: npm ci
+      - run: npm run build:web
+      - run: node scripts/release.mjs
+      - name: Verify release checksums, binaries and Skill
+        run: |
+          version=$(node -p "require('./package.json').version")
+          cd "bin/v$version"
+          sha256sum --check --strict SHA256SUMS
+          for binary in doublecheck-{linux,darwin}-{amd64,arm64} doublecheck-windows-{amd64,arm64}.exe; do
+            test -s "$binary"
+          done
+          cmp SKILL.md ../../skills/doublecheck/SKILL.md
+          cmp SKILL.md skills/doublecheck/SKILL.md
+          ./doublecheck-linux-amd64 -skill | cmp SKILL.md -

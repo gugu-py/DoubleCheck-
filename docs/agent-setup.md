@@ -48,12 +48,13 @@ Get-FileHash -Algorithm SHA256 -Path .\doublecheck-windows-amd64.exe, .\doublech
 
 程序放入用户可写的专用目录，如 `~/.local/bin`、`~/bin` 或 `%USERPROFILE%\tools\doublecheck\`。Unix 用 `chmod +x <程序路径>`。macOS 若阻止已校验的程序启动，在用户同意后仅对该文件执行 `xattr -d com.apple.quarantine <程序路径>`。Windows 文件被阻止时在校验后用 `Unblock-File <程序路径>`。不要关闭系统安全防护。
 
-将 ZIP 解压至空临时目录（POSIX：`unzip doublecheck-skill.zip -d unpacked`；PowerShell：`Expand-Archive .\doublecheck-skill.zip -DestinationPath .\unpacked`），检查以下两项：
+将 ZIP 解压至空临时目录（POSIX：`unzip doublecheck-skill.zip -d unpacked`；PowerShell：`Expand-Archive .\doublecheck-skill.zip -DestinationPath .\unpacked`），检查以下文件（已发布的 v0.3.0 不含 `evidence.md`）：
 
 ```text
 doublecheck/
   SKILL.md
   references/first-use.md
+  references/evidence.md
 ```
 
 程序 `-version`、`SKILL.md` 的 `metadata.version` 和去掉 `v` 的标签必须一致。已校验的程序可用 `-skill-zip` 向标准输出导出完整 ZIP；离线恢复时按原始字节保存，避免 shell 转码，再按清单校验。`-skill` 只输出入口 Markdown，不足以单独安装。
@@ -95,7 +96,7 @@ Windows：
 
 ## 5. 验证安装
 
-在宿主中确认 DoubleCheck 只提供 `open_workspace`、`read_annotations` 和 `write_annotations`，三者都有可选 `workspace` 参数。确认宿主发现本版 [Skill](../skills/doublecheck/SKILL.md) 并能读取相对链接的 [首次使用指南](../skills/doublecheck/references/first-use.md)；没有 Skill 机制时确认指令文件已生效。缺任一项就报告缺口，不假定安装完成。不用脚本、手写 stdio 或 HTTP 代替宿主 MCP 取证。
+在宿主中核对与同版 Skill 相符的工具。已发布的 v0.3.0 提供 `open_workspace`、`read_annotations` 和 `write_annotations`。带 `references/evidence.md` 的版本另有 `inspect_evidence`、`resolve_evidence`，且 `write_annotations` 支持 `batch_file`。各工具都有可选 `workspace` 参数。确认宿主发现本版 [Skill](../skills/doublecheck/SKILL.md) 并能读取相对链接的 [首次使用指南](../skills/doublecheck/references/first-use.md)；没有 Skill 机制时确认指令文件已生效。缺任一项就报告缺口，不假定安装完成。不用脚本、手写 stdio 或 HTTP 代替宿主 MCP 取证。
 
 **安装验证到此结束**，不要为了验证而初始化项目。告诉用户以后只需把材料交给你并说“用 DoubleCheck 检查 / 打开”。收到实际任务后再按已安装 Skill 的 `references/first-use.md` 选择项目，无需重新配置宿主。
 
@@ -111,4 +112,4 @@ Windows：
 | 浏览器没有自动出现 | 服务只监听 `127.0.0.1`；直接打开返回 URL；`-root DIR -project` 可单独启动界面 |
 | 提示锁占用或修订冲突 | 在同一工作区重新 `read_annotations`，核对修订和人工标注后再提交，不强制重放 |
 
-运行时不依赖 Node 或 Go。前端依赖许可可用 `<二进制> -licenses` 查看。
+运行时不依赖 Node 或 Go。前端及定位器依赖许可可用 `<二进制> -licenses` 查看。

@@ -18,6 +18,8 @@ const docs = [
   'docs/privacy.md',
   'docs/implementation-plan.md',
   'docs/e2e.md',
+  'docs/e2e-anchor-integrity.md',
+  'docs/e2e-anchor-reasoning.md',
   'docs/decisions.md',
 ];
 function entries(dir, prefix = '') {

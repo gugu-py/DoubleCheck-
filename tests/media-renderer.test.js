@@ -4,6 +4,7 @@ import { register } from 'node:module';
 import { setTimeout as wait } from 'node:timers/promises';
 import { JSDOM } from 'jsdom';
 import { imageBox, textBoxes } from '../web/renderers/media.js';
+import { pdfEvidence, rotated, upright } from './fixtures/evidence.js';
 
 // Supply Vite's browser entry resolution and omit bundled assets in Node.
 register('data:text/javascript,' + encodeURIComponent(`
@@ -111,10 +112,9 @@ function blankPDF() {
   return pdf + `xref\n0 5\n0000000000 65535 f \n${offsets.join('')}trailer\n<< /Size 5 /Root 1 0 R >>\nstartxref\n${pdf.length}\n%%EOF`;
 }
 
-test('PDF.js: two documents, reverse drag, text selection, click, jump and independent teardown', async t => {
+async function pdfEnvironment(t, bytes) {
   const { mount } = await import('../web/renderers/pdf.js');
   const { WorkerMessageHandler } = await import('pdfjs-dist/legacy/build/pdf.worker.mjs');
-  const bytes = blankPDF();
   t.mock.method(globalThis, 'fetch', async () => new Response(bytes));
   // Run the real PDF.js parser over local message channels; jsdom has no
   // browser workers, layout or canvas. This does not exercise CSP or paint pixels.
@@ -131,6 +131,29 @@ test('PDF.js: two documents, reverse drag, text selection, click, jump and indep
     }
   };
   t.after(() => { for (const port of ports) port.terminate(); });
+  return { mount, ports };
+}
+
+test('PDF.js: multiline evidence paints once per line in each cropped page’s reading orientation', async t => {
+  const { mount } = await pdfEnvironment(t, pdfEvidence());
+  const ctx = pane(t);
+  const viewer = await mount(ctx);
+  const anchors = [upright, rotated];
+  viewer.paint(anchors.map(anchor => ({ id: String(anchor.page), author: 'ai', anchor })), null);
+  for (const { page, boxes } of anchors) {
+    const marks = ctx.root.querySelectorAll(`[data-page-number="${page}"] .dc-pdf-mark.quoted`);
+    assert.equal(marks.length, boxes.length);
+    marks.forEach(({ style }, i) => {
+      for (const [j, key] of ['left', 'top', 'width', 'height'].entries()) {
+        assert.ok(style[key].endsWith('%'));
+        assert.ok(Math.abs(parseFloat(style[key]) / 100 - boxes[i][j]) < 1e-6, `page ${page}, line ${i + 1}, ${key}`);
+      }
+    });
+  }
+});
+
+test('PDF.js: two documents, reverse drag, text selection, click, jump and independent teardown', async t => {
+  const { mount, ports } = await pdfEnvironment(t, blankPDF());
   const a = pane(t), b = pane(t);
   const [left, right] = await Promise.all([mount(a), mount(b)]);
   assert.equal(ports.size, 2);

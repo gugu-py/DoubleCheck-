@@ -55,6 +55,7 @@ func (s *server) read(q Filter) (Reading, error) {
 type WriteRequest struct {
 	Target
 	Changes
+	BatchFile *string `json:"batch_file,omitempty" jsonschema:"Workspace-relative UTF-8 JSON file containing annotations and/or delete only. Instead of inline edits. Keep revision in this call."`
 }
 
 func (r *registry) mcpServer() *mcp.Server {
@@ -77,17 +78,18 @@ func (r *registry) mcpServer() *mcp.Server {
 		result, err := s.read(q)
 		return nil, result, err
 	})
-	mcp.AddTool(agent, &mcp.Tool{Name: "write_annotations", Description: "Atomically create, replace or delete AI annotations only. Use harness file tools first. Use exact relative paths from open_workspace and current revision from open_workspace or read_annotations; re-read and reconcile conflicts. Only annotate verified locations. Returns IDs in input order and local reader URL."}, func(_ context.Context, _ *mcp.CallToolRequest, c WriteRequest) (*mcp.CallToolResult, Receipt, error) {
+	mcp.AddTool(agent, &mcp.Tool{Name: "write_annotations", Description: "Atomically create, replace or delete AI annotations only. Submit batch_file from resolve_evidence or inline annotations/delete, never both. Use exact relative paths from open_workspace and current revision from open_workspace or read_annotations; re-read and reconcile conflicts. Only annotate verified locations. Returns IDs in input order and local reader URL."}, func(_ context.Context, _ *mcp.CallToolRequest, c WriteRequest) (*mcp.CallToolResult, Receipt, error) {
 		s, err := r.resolve(c.Workspace)
 		if err != nil {
 			return nil, Receipt{}, err
 		}
-		p, ids, err := s.workspace.write(c.Changes, "ai")
+		p, ids, err := s.workspace.submit(c)
 		if err != nil {
 			return nil, Receipt{}, err
 		}
 		s.show()
 		return nil, Receipt{s.url(), p.Revision, ids}, nil
 	})
+	r.evidenceTools(agent)
 	return agent
 }

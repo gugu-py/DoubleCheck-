@@ -71,7 +71,7 @@ func main() {
 	showVersion := flag.Bool("version", false, "print version and exit")
 	showSkill := flag.Bool("skill", false, "print the matching doublecheck SKILL.md and exit")
 	showZip := flag.Bool("skill-zip", false, "write the complete installable Skill ZIP to stdout and exit")
-	licenses := flag.Bool("licenses", false, "print bundled browser dependency licenses")
+	licenses := flag.Bool("licenses", false, "print bundled browser and evidence dependency licenses")
 	flag.Parse()
 	if *showSkill || *showZip {
 		if err := exportSkill(os.Stdout, *showZip); err != nil {

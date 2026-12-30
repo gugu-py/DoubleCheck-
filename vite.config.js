@@ -12,7 +12,7 @@ export default {
       for (const file of Object.keys(bundle)) {
         if (/\.(js|css)$/.test(file)) delete bundle[file];
       }
-      for (const file of ['web/annotorious-LICENSE', 'node_modules/@panzoom/panzoom/MIT-License.txt', 'node_modules/ag-grid-community/LICENSE.txt']) {
+      for (const file of ['web/annotorious-LICENSE', 'node_modules/@panzoom/panzoom/MIT-License.txt', 'node_modules/ag-grid-community/LICENSE.txt', 'internal/evidence/NOTICE.md']) {
         bundle['licenses.md'].source += `\n## ${file}\n\n${readFileSync(file, 'utf8')}\n`;
       }
     } },

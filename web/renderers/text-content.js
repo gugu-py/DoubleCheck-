@@ -105,15 +105,22 @@ export function textAnchor(start, quote) {
   return result;
 }
 
+export function locateQuote(text, quote) {
+  const start = typeof quote === 'string' && quote.trim() ? text.indexOf(quote) : -1;
+  if (start < 0) return { status: 'missing' };
+  if (text.indexOf(quote, start + 1) !== -1) return { status: 'ambiguous' };
+  return { status: 'resolved', start, end: start + quote.length };
+}
+
 export function resolveTextAnchor(text, anchor) {
   // Go omitempty also elides a legitimate start: 0 on an explicit range.
   const { kind, start = 0, end = 0, quote } = anchor;
   if (kind !== 'text') throw Error('标注类型与文档不符。');
   if (start === 0 && end === 0) {
-    const at = typeof quote === 'string' && quote.trim() ? text.indexOf(quote) : -1;
-    if (at < 0) throw Error('未找到完全匹配的引文。');
-    if (text.indexOf(quote, at + 1) !== -1) throw Error('引文有多处匹配，请补充上下文或指定偏移。');
-    return { kind, start: at, end: at + quote.length, quote };
+    const match = locateQuote(text, quote);
+    if (match.status === 'missing') throw Error('未找到完全匹配的引文。');
+    if (match.status === 'ambiguous') throw Error('引文有多处匹配，请补充上下文或指定偏移。');
+    return { kind, start: match.start, end: match.end, quote };
   }
   if (!Number.isSafeInteger(start) || !Number.isSafeInteger(end) || start < 0 || start >= end || end > text.length) {
     throw Error('标注超出正文范围。');

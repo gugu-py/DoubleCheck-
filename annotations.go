@@ -161,27 +161,27 @@ func (p *Project) apply(fingerprint func(string) (string, error), change Changes
 		delete(index, id)
 		return i, nil
 	}
-	for _, id := range change.Delete {
+	for n, id := range change.Delete {
 		i, err := claim(id)
 		if err != nil {
-			return nil, err
+			return nil, fmt.Errorf("delete[%d]: %w", n, err)
 		}
 		p.Annotations[i].ID = ""
 	}
 	ids := []string{}
-	for _, edit := range change.Annotations {
+	for n, edit := range change.Annotations {
 		if len(edit.Comment) > 65536 {
-			return nil, errors.New("comment too long")
+			return nil, fmt.Errorf("annotations[%d]: comment too long", n)
 		}
 		if err := bind(&edit.Location); err != nil {
-			return nil, err
+			return nil, fmt.Errorf("annotations[%d]: %w", n, err)
 		}
 		if ref := edit.Reference; ref != nil {
 			if ref.Role == edit.Role {
-				return nil, errors.New("reference must point to the other pane")
+				return nil, fmt.Errorf("annotations[%d].reference: reference must point to the other pane", n)
 			}
 			if err := bind(ref); err != nil {
-				return nil, err
+				return nil, fmt.Errorf("annotations[%d].reference: %w", n, err)
 			}
 		}
 		if edit.ID == "" {
@@ -190,11 +190,11 @@ func (p *Project) apply(fingerprint func(string) (string, error), change Changes
 		} else {
 			i, err := claim(edit.ID)
 			if err != nil {
-				return nil, err
+				return nil, fmt.Errorf("annotations[%d].id: %w", n, err)
 			}
 			old := p.Annotations[i]
 			if old.Hash != edit.Hash || old.Role != edit.Role {
-				return nil, errors.New("create a new annotation for a different document version")
+				return nil, fmt.Errorf("annotations[%d]: create a new annotation for a different document version", n)
 			}
 			p.Annotations[i].Edit = edit
 		}
